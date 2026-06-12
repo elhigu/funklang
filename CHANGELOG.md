@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`.mod` export.** The EXPORT panel can now download an empty ProTracker
+  module with every instrument's rendered 8-bit sample baked into the matching
+  sample slot (name, length, volume, loop) — so the synthesized samples drop
+  straight into a tracker. (`src/codegen/mod.ts`)
+
 ## [1.2.1] — 2026-06-11
 
 ### Added

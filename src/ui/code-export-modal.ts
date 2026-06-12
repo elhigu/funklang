@@ -7,6 +7,7 @@
 import type { Patch } from '../patch/types';
 import { emitAkGenerate } from '../asm/akgen';
 import { emitInst } from '../codegen/emit-inst';
+import { emitMod } from '../codegen/mod';
 import { assembleBin } from '../asm/assemble-bin';
 import { fmtBytes } from './format';
 
@@ -43,7 +44,7 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
     overlay.innerHTML = `
       <div class="size-breakdown-inner code-export-inner" role="document">
         <header><h2>EXPORT CODE</h2><button id="code-export-close" aria-label="Close">✕</button></header>
-        <p class="size-breakdown-note">Generated entirely in the browser. The <strong>.bin</strong> is the byte-exact Amiga generation code (assembled by vasm); its size is exact. The C is the same generators for reuse in your demo engine.</p>
+        <p class="size-breakdown-note">Generated entirely in the browser. The <strong>.bin</strong> is the byte-exact Amiga generation code (assembled by vasm); its size is exact. The C is the same generators for reuse in your demo engine. The <strong>.mod</strong> bakes every instrument's rendered sample into an empty ProTracker module so you can load them in a tracker.</p>
         <section>
           <div class="code-export-row">
             <span>exact .bin size: <strong id="code-export-size">computing…</strong></span>
@@ -51,6 +52,7 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
               <button id="dl-asm">⬇ .asm</button>
               <button id="dl-c">⬇ .c</button>
               <button id="dl-bin" disabled>⬇ .bin</button>
+              <button id="dl-mod">⬇ .mod</button>
             </span>
           </div>
         </section>
@@ -63,6 +65,8 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
     (overlay.querySelector('#code-export-close') as HTMLButtonElement).addEventListener('click', close);
     (overlay.querySelector('#dl-asm') as HTMLButtonElement).addEventListener('click', () => download('exemusic.asm', asm, 'text/plain'));
     (overlay.querySelector('#dl-c') as HTMLButtonElement).addEventListener('click', () => download('Inst.h', c, 'text/plain'));
+    // .mod is built on demand (renders all 31 instruments) so the modal opens fast.
+    (overlay.querySelector('#dl-mod') as HTMLButtonElement).addEventListener('click', () => download('exemusic.mod', emitMod(patch), 'application/octet-stream'));
     overlay.classList.remove('hidden');
 
     // Assemble async (loads vasm-WASM); fill in exact size + enable .bin download.
