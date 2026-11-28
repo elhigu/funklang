@@ -12,9 +12,10 @@ import { tmpdir } from 'node:os';
 import type { Patch } from '../../src/patch/types';
 import { emitDanScript } from '../../src/codegen/emit-inst';
 import { assembleM68k } from '../../src/asm/vasm';
-import { aklang2asmExe } from '../../tools/external-paths';
+import { aklang2asmV123Exe } from '../../tools/external-paths';
 
-const AKLANG2ASM = aklang2asmExe();
+// The oracle is aklang2asm 1.23, shipped with AmigaKlang V1.5.
+const AKLANG2ASM = aklang2asmV123Exe();
 
 export interface AsmBinResult {
   ok: boolean;

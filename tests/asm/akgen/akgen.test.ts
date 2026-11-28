@@ -1,46 +1,39 @@
-// CI verification (NO mono required): for each frozen fixture, assert that
-// emitAkGenerate(patch) -> assembleM68k(...,'bin') reproduces the ORACLE bytes
-// captured by tests/asm/akgen/freeze.ts. Regenerate fixtures with:
-//   nix-shell -p mono --run 'npx tsx tests/asm/akgen/freeze.ts'
+// CI verification (NO mono required): for each frozen case, emitAkGenerate(patch)
+// must reproduce the aklang2asm 1.23 oracle's asm TEXT exactly (the equ lines and
+// comments matter to players, e.g. AK_VERSION) and assemble to its .bin BYTES.
+// Regenerate with:  PATH=<mono>/bin:$PATH npx tsx tests/asm/akgen/freeze.ts
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { fixture } from './check';
-import { parseAkp } from '../../../src/fileio/akp';
+import { AKGEN_CASES } from './cases';
 import { emitAkGenerate } from '../../../src/asm/akgen';
 import { assembleM68k } from '../../../src/asm/vasm';
-import type { Patch } from '../../../src/patch/types';
 
 const DIR = join(__dirname, 'fixtures');
 const REAL = join(__dirname, '..', '..', '..', 'groundtruth', 'corpus', 'real');
 
-function frozen(name: string): Uint8Array {
-  const j = JSON.parse(readFileSync(join(DIR, `${name}.json`), 'utf8')) as { base64: string };
-  return new Uint8Array(Buffer.from(j.base64, 'base64'));
+interface Frozen { base64: string; asm: string }
+const frozen = (name: string): Frozen => JSON.parse(readFileSync(join(DIR, `${name}.json`), 'utf8')) as Frozen;
+
+function firstLineDiff(a: string, b: string): string {
+  const x = a.split('\n'), y = b.split('\n');
+  const i = x.findIndex((l, k) => l !== y[k]);
+  return i === -1 ? `line count ${x.length} vs ${y.length}` : `line ${i + 1}: got ${JSON.stringify(x[i])} want ${JSON.stringify(y[i])}`;
 }
 
-function realPatch(file: string): Patch {
-  return parseAkp(new Uint8Array(readFileSync(join(REAL, file))));
-}
-
-const cases: { name: string; patch: () => Patch }[] = [
-  { name: 'empty', patch: () => fixture('empty') },
-  { name: 'osc_saw', patch: () => fixture('osc_saw') },
-  { name: 'sv_flt_n', patch: () => fixture('sv_flt_n') },
-  { name: 'real_ext_patch', patch: () => realPatch('ext_patch.akp') },
-];
-
-describe('emitAkGenerate is byte-identical to the oracle (frozen)', () => {
-  for (const c of cases) {
-    it(`${c.name} assembles to the frozen oracle bytes`, async () => {
-      const expected = frozen(c.name);
-      const asm = emitAkGenerate(c.patch());
+describe('emitAkGenerate matches aklang2asm 1.23 (frozen text + bytes)', () => {
+  for (const c of AKGEN_CASES) {
+    const needsCorpus = c.name === 'real_ext_patch' && !existsSync(join(REAL, 'ext_patch.akp'));
+    it.skipIf(needsCorpus)(`${c.name}`, async () => {
+      const f = frozen(c.name);
+      const asm = emitAkGenerate(c.patch()).replace(/\r\n/g, '\n');
+      expect(asm === f.asm ? 'identical' : firstLineDiff(asm, f.asm)).toBe('identical');
       const res = await assembleM68k(asm, { format: 'bin' });
       expect(res.ok, res.error).toBe(true);
+      const want = new Uint8Array(Buffer.from(f.base64, 'base64'));
       const got = res.bytes!;
-      expect(got.length).toBe(expected.length);
-      const diff = got.findIndex((v, i) => v !== expected[i]);
-      expect(diff, `first differing byte at offset ${diff}`).toBe(-1);
+      expect(got.length).toBe(want.length);
+      expect(got.findIndex((v, i) => v !== want[i])).toBe(-1);
     });
   }
 });
