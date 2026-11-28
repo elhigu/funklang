@@ -1,4 +1,4 @@
-// Per-render DSP state. See `clr_buf()` in exe_creator/synthnodes.h.
+// Per-instrument DSP state (V1.5 `Dsp` fields; `Dsp.Reset()` per instrument).
 //
 // The C synth uses size-16 arrays indexed by slot index (or by `instance`
 // for reverb's internal channels). We allocate N_SLOTS_MAX entries — the

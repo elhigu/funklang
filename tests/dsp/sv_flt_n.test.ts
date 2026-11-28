@@ -18,7 +18,7 @@ describe.skipIf(!oracleReady())('op sv_flt_n (code 15)', () => {
       freqVal: 1024, sawGain: 127, cutoff: 1500, reso: 100, mode: 3 },
     { name: 'lp high-reso',
       freqVal: 512,  sawGain: 100, cutoff: 800,  reso: 200, mode: 0 },
-  ])('matches refrender for $name', ({ freqVal, sawGain, cutoff, reso, mode }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ freqVal, sawGain, cutoff, reso, mode }) => {
     const saw = { ...emptySlot(), outVar: 2, fn: 2, freqVal, gainVal: sawGain };
     // freq carries cutoff (short). val2Value carries resonance (UBYTE).
     // gain is RAW mode byte.

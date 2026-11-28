@@ -4,8 +4,8 @@
 //   if (buf > 32767) buf = 32767;
 //   return vol(buf, gain);
 //
-// Source: exe_creator/synthnodes.h line 84-90.
-// Args (per refrender.c case 7):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 84-90.
+// V1.00 harness args (historical, refrender.c case 7):
 //   sample  = smp (tick index)
 //   attack  = (BYTE)pick_short(slot.val1, slot.val1Value, vars)
 //   sustain = literal 0  (Form1 always passes 0 for enva — ignored anyway)

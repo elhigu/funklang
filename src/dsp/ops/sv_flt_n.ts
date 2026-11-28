@@ -13,8 +13,8 @@
 //   }
 //   return 0;
 //
-// Source: exe_creator/synthnodes.h line 135-150.
-// Args (per refrender.c case 15):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 135-150.
+// V1.00 harness args (historical, refrender.c case 15):
 //   instance   = j
 //   val        = (slot.val1 in 1..4) ? variables[slot.val1] : 0
 //   cutoff     = pick_short(slot.freq, slot.freqVal, vars)

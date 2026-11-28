@@ -5,8 +5,8 @@
 //   if (buf <= sustain16) buf = sustain16;
 //   return vol(buf, gain);
 //
-// Source: exe_creator/synthnodes.h line 92-98.
-// Args (per refrender.c case 8):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 92-98.
+// V1.00 harness args (historical, refrender.c case 8):
 //   sample  = smp
 //   decay   = (BYTE)pick_short(slot.val1, slot.val1Value, vars)
 //   sustain = (BYTE)pick_short(slot.val2, slot.val2Value, vars)

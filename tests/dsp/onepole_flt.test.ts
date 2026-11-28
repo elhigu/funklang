@@ -13,7 +13,7 @@ describe.skipIf(!oracleReady())('op onepole_flt (code 21)', () => {
     { name: 'lpf cutoff=127 mode=0',  freqVal: 512,  sawGain: 127, cutoff: 127, mode: 0 },
     { name: 'hpf residual cutoff=32 mode=1', freqVal: 4096, sawGain: 127, cutoff: 32,  mode: 1 },
     { name: 'lpf negative cutoff -8 mode=0', freqVal: 1024, sawGain: 100, cutoff: -8,  mode: 0 },
-  ])('matches refrender for $name', ({ freqVal, sawGain, cutoff, mode }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ freqVal, sawGain, cutoff, mode }) => {
     const saw = { ...emptySlot(), outVar: 2, fn: 2, freqVal, gainVal: sawGain };
     // freq carries cutoff (pick_short → BYTE). gain is the RAW mode byte.
     const flt = { ...emptySlot(), outVar: 1, fn: 21,

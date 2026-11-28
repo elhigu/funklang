@@ -4,8 +4,8 @@
 //   buf -= 16384; buf <<= 1;
 //   return vol(buf, gain);
 //
-// Source: exe_creator/synthnodes.h line 55-59.
-// Args (per refrender.c case 3):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 55-59.
+// V1.00 harness args (historical, refrender.c case 3):
 //   instance = slot index j
 //   freq     = pick_short(slot.freq, slot.freqVal, vars)
 //   gain     = pick_byte (slot.gain, slot.gainVal, vars)

@@ -9,8 +9,8 @@
 //   buf    += cmb_flt_n(23, val, 809, feedback, gain);
 //   return clamp(buf);
 //
-// Source: exe_creator/synthnodes.h line 123-129.
-// Args (per refrender.c case 13):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 123-129.
+// V1.00 harness args (historical, refrender.c case 13):
 //   val      = (slot.val1 in 1..4) ? variables[slot.val1] : 0
 //   feedback = (slot.val2 in 1..4) ? (UBYTE)variables[slot.val2]
 //                                  : (UBYTE)slot.val2Value

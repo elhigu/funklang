@@ -18,7 +18,7 @@ describe.skipIf(!oracleReady())('op cmb_flt_n (code 12)', () => {
       freqVal: 1024, sawGain: 127, delay: 4096, feedback: 64,  combGain: 127 },
     { name: 'high feedback fb=200',
       freqVal: 512,  sawGain: 100, delay: 128,  feedback: 200, combGain: 100 },
-  ])('matches refrender for $name', ({ freqVal, sawGain, delay, feedback, combGain }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ freqVal, sawGain, delay, feedback, combGain }) => {
     const saw = { ...emptySlot(), outVar: 2, fn: 2, freqVal, gainVal: sawGain };
     // freq carries delay (short). val2Value carries feedback (UBYTE).
     const flt = { ...emptySlot(), outVar: 1, fn: 12,

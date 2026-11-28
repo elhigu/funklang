@@ -2,7 +2,7 @@
 
 The **CODE** export panel produces a raw m68k binary (the ~2 KB file, e.g.
 `testing-patch.bin` = 2024 bytes). This is the **asm path**: the byte-exact
-reimplementation of *Aklang2Asm V1.1 by Dan/Lemon*, assembled with vasm. It is
+reimplementation of *Aklang2Asm V1.23 by Dan/Lemon* (shipped with AmigaKlang V1.5), assembled with vasm. It is
 the same routine the original tool's **Export ASM Source** writes (AmigaKlang
 V1.5 no longer has the old gcc-compiled "Export Amiga Binary" route).
 
@@ -28,7 +28,7 @@ Set these registers, then `jsr AK_Generate` (offset 0 of the blob):
 | Reg | Meaning |
 |-----|---------|
 | `a0` | Sample Buffer start address (output; the rendered samples land here) |
-| `a1` | 36864-byte temporary work buffer (freeable after rendering) |
+| `a1` | temporary work buffer of `AK_TMP_LEN` bytes (an `equ` in the generated asm; freeable after rendering) |
 | `a2` | External samples address (need not be chip RAM; freeable after rendering) |
 | `a3` | Rendering-progress address (see modes below) |
 
@@ -47,7 +47,7 @@ External samples are stored as deltas and decoded in-place at the start of
 
 ```
 patch (.akp)
-  │  emitAkGenerate()          src/asm/akgen/  — byte-exact TS port of Aklang2Asm V1.1
+  │  emitAkGenerate()          src/asm/akgen/  — byte-exact TS port of Aklang2Asm V1.23
   ▼
 m68k assembly (Motorola syntax, the AK_Generate routine + data)
   │  vasm  (vasmm68k_mot, vasm 2.0e)  -Fbin

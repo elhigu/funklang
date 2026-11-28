@@ -6,8 +6,8 @@
 //   res <<= 3;                       // short <<= int → truncate to int16
 //   return res;
 //
-// Source: exe_creator/synthnodes.h line 11-20.
-// Args (per refrender.c case 16):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 11-20.
+// V1.00 harness args (historical, refrender.c case 16):
 //   val  = (slot.val1 in 1..4) ? variables[slot.val1] : 0   (sign-extended to int)
 //   gain = pick_byte(slot.gain, slot.gainVal, vars)
 //

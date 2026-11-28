@@ -13,7 +13,7 @@ describe.skipIf(!oracleReady())('op sh (code 19)', () => {
     { name: 'slow latch step=128', freqVal: 512,  sawGain: 200, step: 128 },
     { name: 'step=0 (always)',     freqVal: 4096, sawGain: 127, step: 0 },
     { name: 'step=255',            freqVal: 256,  sawGain: 127, step: 255 },
-  ])('matches refrender for $name', ({ freqVal, sawGain, step }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ freqVal, sawGain, step }) => {
     const saw = { ...emptySlot(), outVar: 2, fn: 2, freqVal, gainVal: sawGain };
     // sh: val1=2 → read v2; gain=0 → gainVal literal acts as step.
     const sh  = { ...emptySlot(), outVar: 1, fn: 19, val1: 2, gainVal: step };

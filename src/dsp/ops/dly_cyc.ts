@@ -5,8 +5,8 @@
 //   if (++i[instance] >= delay) i[instance] = 0;
 //   return buffern[instance][i[instance]];
 //
-// Source: exe_creator/synthnodes.h line 108-113.
-// Args (per refrender.c case 11):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 108-113.
+// V1.00 harness args (historical, refrender.c case 11):
 //   instance = j
 //   val      = (slot.val1 in 1..4) ? variables[slot.val1] : 0
 //   delay    = pick_short(slot.freq, slot.freqVal, vars)

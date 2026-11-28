@@ -18,7 +18,7 @@ describe.skipIf(!oracleReady())('op dly_cyc (code 11)', () => {
       freqVal: 1024, sawGain: 127, delay: 4096, dlyGain: 127 },
     { name: 'degenerate delay=1 (no real delay)',
       freqVal: 512,  sawGain: 127, delay: 1,    dlyGain: 200 },
-  ])('matches refrender for $name', ({ freqVal, sawGain, delay, dlyGain }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ freqVal, sawGain, delay, dlyGain }) => {
     const saw = { ...emptySlot(), outVar: 2, fn: 2, freqVal, gainVal: sawGain };
     // freq carries delay; val1 references v2 (saw output).
     const dly = { ...emptySlot(), outVar: 1, fn: 11,

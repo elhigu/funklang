@@ -12,7 +12,7 @@ describe.skipIf(!oracleReady())('op osc_pulse (code 5)', () => {
     { name: 'freq -2048 gain 32 duty 0',  freqVal: -2048,gainVal: 32,  widthVal: 0 },
     { name: 'freq 4096 gain 255 duty 255',freqVal: 4096, gainVal: 255, widthVal: 255 },
     { name: 'freq 1024 gain 0 duty 63',   freqVal: 1024, gainVal: 0,   widthVal: 63 },
-  ])('matches refrender for $name', ({ freqVal, gainVal, widthVal }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ freqVal, gainVal, widthVal }) => {
     const slot = {
       ...emptySlot(),
       outVar: 1, fn: 5,

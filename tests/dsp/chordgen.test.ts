@@ -29,7 +29,7 @@ describe.skipIf(!oracleReady())('op chordgen (code 18)', () => {
       n1: 1,  n2: 5, n3: 7, shift: 64 },
     { name: 'no notes (just root term)',
       n1: 0,  n2: 0, n3: 0, shift: 0 },
-  ])('matches refrender for $name', ({ n1, n2, n3, shift }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ n1, n2, n3, shift }) => {
     const chord = { ...emptySlot(), outVar: 1, fn: 18,
                     gain: 0,                // source instrument = 0
                     freq: n1,               // n1

@@ -1,7 +1,7 @@
 // Op 1 — vol(short val, UBYTE gain) → mulsw(val, gain) >> 7
 //
-// Source: exe_creator/synthnodes.h line 23-25.
-// Args (per refrender.c case 1):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 23-25.
+// V1.00 harness args (historical, refrender.c case 1):
 //   val  = pick_short(slot.val1, slot.val1Value, vars)
 //   gain = pick_byte (slot.gain, slot.gainVal,   vars)
 

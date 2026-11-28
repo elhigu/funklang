@@ -1,8 +1,8 @@
 // Op 14 — ctrl(short val) → BYTE
 //   return (val >> 9) + 64;
 //
-// Source: exe_creator/synthnodes.h line 131-133.
-// Args (per refrender.c case 14):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 131-133.
+// V1.00 harness args (historical, refrender.c case 14):
 //   val = (slot.val1 in 1..4) ? variables[slot.val1] : 0
 //   refrender then does: out = (short)(int8_t)ctrl(val);
 //   i.e. truncate the BYTE result to int8 and sign-extend back to short.

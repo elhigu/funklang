@@ -67,7 +67,7 @@ describe.skipIf(!oracleReady())('op adsr (code 23)', () => {
       gainVal:  180,
       sampleLength: 8000,
     },
-  ])('matches refrender for $name', (cfg) => {
+  ])('matches AmigaKlang V1.5 for $name', (cfg) => {
     const env = {
       ...emptySlot(),
       outVar: 1, fn: 23,

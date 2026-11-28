@@ -82,7 +82,7 @@ describe.skipIf(!oracleReady())('op loop_gen (code 22)', () => {
     expect(Array.from(out2)).toEqual(Array.from(out1));
   });
 
-  it('downstream chordgen reads post-loopgen bytes (matches refrender)', () => {
+  it('downstream chordgen reads post-loopgen bytes (matches AmigaKlang V1.5)', () => {
     // Source instrument: saw with op22 in slot[15] (loop crossfade).
     const saw = { ...emptySlot(), outVar: 1, fn: 2, freqVal: 1024, gainVal: 127 };
     // Slots are sized to 16; slot[15] is op22.

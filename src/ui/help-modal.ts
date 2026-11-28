@@ -93,7 +93,7 @@ export function helpOverlayHtml(): string {
             size in bytes (<span class="size-raw">amber</span>), and after <code>→</code> the
             <strong>shrinkled</strong> size (<span class="size-packed">green</span>, the
             Shrinkler-packed bytes that actually ship), plus resident chip-RAM — all computed
-            in-browser (a byte-for-byte port of <code>Aklang2Asm</code> + vasm-WebAssembly,
+            in-browser (a byte-for-byte port of <code>Aklang2Asm</code> 1.23 + vasm-WebAssembly,
             then Shrinkler-WASM). A <span class="size-spin">⟳</span> spins while a new patch
             assembles; results cache. Click the footer for a per-phase breakdown; the op
             picker shows each op's exact size delta. <strong>EXPORT</strong> (top menu)

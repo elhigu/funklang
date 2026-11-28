@@ -23,7 +23,7 @@ checked against.
 
 ### `src/asm/` — Amiga code generation & sizing
 - **`akgen/`** — `emitAkGenerate(patch)`: a **byte-exact** TypeScript port of
-  *Aklang2Asm V1.1 by Dan/Lemon*. `state.ts` (instance counters, tables),
+  *Aklang2Asm V1.23 by Dan/Lemon* (shipped with AmigaKlang V1.5). `state.ts` (instance counters, tables),
   `helpers.ts` (register/immediate mapping, decay/chord tables), `framework.ts`
   (the `Main` scaffolding — prologue, per-instrument loop, epilogue, vars),
   `ops.ts` (one ported emitter per op + the dispatch table), `index.ts` (drives it
@@ -41,8 +41,8 @@ checked against.
 
 ### `src/codegen/` — dan-script generation
 The pure patch→text generators: `emit-inst.ts` (`emitDanScript` = the
-`script.txt` format `Aklang2Asm` consumes), `arg-emit.ts`, `op-args.ts`,
-`emit-inst-special.ts`, plus `mod.ts` (the `.mod` sample export).
+`script.txt` format `Aklang2Asm` consumes — a port of V1.5 `ExeCreator.BuildScript`),
+plus `mod.ts` (the `.mod` sample export).
 
 ### `src/patch/` — the patch model & rules
 `types.ts` (Patch / Instrument / Slot + factories), `model.ts` (`PatchModel` +
@@ -67,7 +67,10 @@ rendering, touch tuner, autosave, file dialogs, `format.ts`, etc.
 ## `groundtruth/` — dev-only build harness & oracle (never imported by `src/`)
 `isolation.test.ts` enforces that boundary.
 - **`harness/`** — `asm-bin.ts` (the live oracle: patch → asm via the *real*
-  `Aklang2Asm` under `mono` → vasm; used to freeze byte-exact fixtures).
+  `Aklang2Asm` 1.23 under `mono` → vasm; used to freeze byte-exact fixtures).
+- **`tools/refrender-v15/`** (outside `groundtruth/`, dev-only) — the audio oracle: a .NET 8
+  harness that drives the real AmigaKlang V1.5 `AmigaKlang.Core.dll` (render / wide / script /
+  save); build with `npm run oracle:build`.
 - **`tools/`** — verification-patch generator.
 - **`corpus/real/`** — real `.akp` fixtures used by the byte-exact tests.
 

@@ -18,7 +18,7 @@ describe.skipIf(!oracleReady())('op reverb (code 13)', () => {
       freqVal: 256,  sawGain: 50,  feedback: 200, rvbGain: 50  },
     { name: 'fb=0   pass-through',
       freqVal: 1024, sawGain: 64,  feedback: 0,   rvbGain: 80  },
-  ])('matches refrender for $name', ({ freqVal, sawGain, feedback, rvbGain }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ freqVal, sawGain, feedback, rvbGain }) => {
     const saw = { ...emptySlot(), outVar: 2, fn: 2, freqVal, gainVal: sawGain };
     // val2Value carries feedback (UBYTE); val1 references v2.
     const rvb = { ...emptySlot(), outVar: 1, fn: 13,

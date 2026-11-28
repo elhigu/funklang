@@ -11,7 +11,7 @@ describe.skipIf(!oracleReady())('op osc_noise (code 6)', () => {
     { name: 'gain 255', gainVal: 255 },
     { name: 'gain 1',   gainVal: 1 },
     { name: 'gain 200', gainVal: 200 },
-  ])('matches refrender for $name', ({ gainVal }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ gainVal }) => {
     // freq/val1/val2 unused; only gain. outVar=1 → v1.
     const slot = { ...emptySlot(), outVar: 1, fn: 6, gainVal };
     const p = makePatch(1024, [slot]);

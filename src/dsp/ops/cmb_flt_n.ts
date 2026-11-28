@@ -6,8 +6,8 @@
 //   if (++i[instance] >= delay) i[instance] = 0;
 //   return vol(output, gain);
 //
-// Source: exe_creator/synthnodes.h line 115-121.
-// Args (per refrender.c case 12):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 115-121.
+// V1.00 harness args (historical, refrender.c case 12):
 //   instance = j
 //   val      = (slot.val1 in 1..4) ? variables[slot.val1] : 0
 //   delay    = pick_short(slot.freq, slot.freqVal, vars)

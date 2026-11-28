@@ -7,8 +7,8 @@
 //   }
 //   return buffer_sh[instance];
 //
-// Source: exe_creator/synthnodes.h line 42-52.
-// Args (per refrender.c case 19):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 42-52.
+// V1.00 harness args (historical, refrender.c case 19):
 //   instance = slot index j
 //   val1     = (slot.val1 in 1..4) ? variables[slot.val1] : 0
 //   step     = pick_byte(slot.gain, slot.gainVal, vars)

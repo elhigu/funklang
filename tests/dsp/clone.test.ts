@@ -28,7 +28,7 @@ describe.skipIf(!oracleReady())('op clone (code 17)', () => {
       transpose: 0,      offset: 0,    reverse: 1 },
     { name: 'reverse transpose=+4000 offset=64',
       transpose: 4000,   offset: 64,   reverse: 1 },
-  ])('matches refrender for $name', ({ transpose, offset, reverse }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ transpose, offset, reverse }) => {
     const clone = { ...emptySlot(), outVar: 1, fn: 17,
                     gain: 0,                       // source = instrument 0
                     gainVal: reverse,              // 0 = forward, non-zero = reverse

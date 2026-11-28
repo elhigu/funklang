@@ -55,7 +55,7 @@ function bodyHtml(): string {
         <ul class="about-credits">
           <li><strong>AmigaKlang &amp; its GUI</strong> — Jochen <strong>“Virgill” Feldkötter</strong> (Alcatraz / Haujobb / Maniacs of Noise): the synth, the editor, the rendering core.</li>
           <li><strong>4Klang</strong> — <strong>Gopher</strong> / Alcatraz: the modular-synth lineage AmigaKlang follows.</li>
-          <li><strong>Aklang2Asm</strong> — <strong>Dan / Lemon</strong>: the patch→m68k-asm generator reproduced byte-for-byte.</li>
+          <li><strong>Aklang2Asm</strong> — <strong>Dan / Lemon</strong>: the patch→m68k-asm generator (V1.23) reproduced byte-for-byte.</li>
           <li><strong>Shrinkler</strong> — <strong>Blueberry</strong>: the executable cruncher (the “shrinkled” size).</li>
           <li><strong>vasm</strong> — <strong>Volker Barthelmann &amp; Frank Wille</strong>: the m68k assembler, compiled here to WebAssembly unmodified.</li>
         </ul>

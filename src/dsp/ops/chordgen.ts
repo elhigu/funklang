@@ -7,8 +7,8 @@
 //   if (n*==12)     uses sample<<1 (no mulsw).
 //   return clamp(buf);
 //
-// Source: exe_creator/synthnodes.h line 180-195.
-// Args (per refrender.c case 18):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 180-195.
+// V1.00 harness args (historical, refrender.c case 18):
 //   sample = smp (tick index)
 //   BaseAdr = pre-rendered source instrument's sample bytes (BYTE-truncated v1).
 //             Source instrument index is `slot.gain`.

@@ -12,7 +12,7 @@ describe.skipIf(!oracleReady())('op osc_tri (code 3)', () => {
     { name: 'freq -1024 gain 200',freqVal: -1024,gainVal: 200 },
     { name: 'freq 8192 gain 255', freqVal: 8192, gainVal: 255 },
     { name: 'freq 256 gain 0',    freqVal: 256,  gainVal: 0   },
-  ])('matches refrender for $name', ({ freqVal, gainVal }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ freqVal, gainVal }) => {
     const slot = { ...emptySlot(), outVar: 1, fn: 3, freqVal, gainVal };
     const p = makePatch(512, [slot]);
     const { c, js } = runBoth(p);

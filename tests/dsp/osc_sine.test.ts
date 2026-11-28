@@ -11,7 +11,7 @@ describe.skipIf(!oracleReady())('op osc_sine (code 4)', () => {
     { name: 'freq 16384 gain 32',freqVal: 16384,gainVal: 32 },
     { name: 'freq -512 gain 200',freqVal: -512, gainVal: 200 },
     { name: 'freq 4096 gain 255',freqVal: 4096, gainVal: 255 },
-  ])('matches refrender for $name', ({ freqVal, gainVal }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ freqVal, gainVal }) => {
     const slot = { ...emptySlot(), outVar: 1, fn: 4, freqVal, gainVal };
     const p = makePatch(512, [slot]);
     const { c, js } = runBoth(p);

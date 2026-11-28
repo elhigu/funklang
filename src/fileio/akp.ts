@@ -121,7 +121,7 @@ function writeInstrument(w: BinWriter, ins: Instrument): void {
   // Non-loop_gen slots keep their model indices to preserve
   // per-slot `j` indexing used by cmb_flt_n / dly_cyc / counter_*
   // — that's why the bit-exact suite (all 164 loop_gen fixtures
-  // sit at slot 15) keeps matching refrender after this change.
+  // sit at slot 15) keep matching AmigaKlang V1.5 after this change.
   const out: Slot[] = [];
   for (let i = 0; i < N_SLOTS_MAX; i++) out.push(emptySlot());
   const loopIdx = ins.slots.findIndex((s) => isPostRenderOp(s.fn));

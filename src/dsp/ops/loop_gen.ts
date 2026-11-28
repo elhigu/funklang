@@ -13,7 +13,7 @@
 // Instrument.loopLength). The GUI sets them via a separate scrollbar that's
 // only visible when op22 is present (Form1.cs case 22, lines 2105-2126).
 //
-// Reference: exe_creator/synthnodes.h lines 200-219.
+// Origin (V1.00, historical): exe_creator/synthnodes.h lines 200-219.
 //
 //     void loopgen(WORD repeat_length, WORD repeat_offset, void* BaseAdr) {
 //         BYTE* src1 = BaseAdr + repeat_offset;

@@ -1,5 +1,5 @@
 // DSP engine types. See funklang/docs/dsp-reference.md for the ground-truth
-// semantics this engine reproduces bit-exact against the C refrender.
+// semantics this engine reproduces bit-exact against AmigaKlang V1.5.
 
 import type { Slot } from '../patch/types';
 
@@ -55,11 +55,10 @@ export interface OpState {
   buffern: Int16Array;
   // dly_cyc delay lines (V1.5 `buffercyc[16, 2048]`), separate from buffern.
   buffercyc: Int16Array;
-  // cmb_flt_n local-static index `i[24]` — NOT cleared by clr_buf in C
-  // (process-static), but for per-instrument renders we treat it as
-  // per-OpState to match refrender's per-instrument reset behavior.
+  // Comb / reverb write positions (V1.5 `cfi[144]`) — NOT reset per
+  // instrument; the engine carries them across the whole-patch pass.
   cmb_flt_n_i: Int16Array;
-  // dly_cyc local-static index `i[16]` — separate from cmb_flt_n's i[].
+  // dly_cyc write positions (V1.5 `dci[16]`) — carried like cfi.
   dly_cyc_i: Int16Array;
 
   // adsr needs the enclosing instrument's sampleLength for its sustain-

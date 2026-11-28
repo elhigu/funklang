@@ -13,7 +13,7 @@ describe.skipIf(!oracleReady())('op mul (code 10)', () => {
     { name: 'negate',       freqVal: 4096, sawGain: 64,  val2Value: -32768 },
     { name: 'low-bit scale',freqVal: 800,  sawGain: 200, val2Value: 1     },
     { name: 'zero',         freqVal: 200,  sawGain: 127, val2Value: 0     },
-  ])('matches refrender for $name', ({ freqVal, sawGain, val2Value }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ freqVal, sawGain, val2Value }) => {
     const saw = { ...emptySlot(), outVar: 2, fn: 2, freqVal, gainVal: sawGain };
     const mul = { ...emptySlot(), outVar: 1, fn: 10, val1: 2, val2Value };
     const p = makePatch(256, [saw, mul]);
