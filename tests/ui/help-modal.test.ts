@@ -61,8 +61,9 @@ describe('help-modal', () => {
     expect(headers).toContain('Validation (red = needs fixing)');
   });
 
-  it('links to example .akp patches', () => {
-    const a = root.querySelector('.help-intro a') as HTMLAnchorElement | null;
-    expect(a?.getAttribute('href')).toContain('virgill1974/AmigaKlang');
+  it('describes the bundled example patches without linking the removed GitHub repo', () => {
+    const intro = root.querySelector('.help-intro') as HTMLElement;
+    expect(intro.textContent).toMatch(/example/i);
+    expect(intro.innerHTML).not.toContain('virgill1974/AmigaKlang');
   });
 });
