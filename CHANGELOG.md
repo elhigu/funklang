@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sample slot (name, length, volume, loop) — so the synthesized samples drop
   straight into a tracker. (`src/codegen/mod.ts`)
 
+### Removed
+- **C generator export.** AmigaKlang V1.5 dropped the C generators and the
+  gcc-built "Export Amiga Binary"; funklang follows upstream. The EXPORT panel
+  now offers the `.asm`, the exact `.bin` and the `.mod`. (The code lives on in
+  the `feature/c-export` branch.)
+
 ## [1.2.1] — 2026-06-11
 
 ### Added

@@ -2,10 +2,10 @@ import type { Patch, Slot } from '../patch/types';
 import { VARTEXT, renderArgs } from './arg-emit';
 import { OP_ARGS } from './op-args';
 import { emitClone, emitImported, emitAdsr } from './emit-inst-special';
-import { highestInstrument } from './emit-ilen';
 
 /** 25-entry op-name table, Form1.cs line 41. 17 (clone) and 20 (imported) are
- *  blank because they emit a bare expression (prefix already opened a paren). */
+ *  blank because they emit a bare expression (prefix already opened a paren).
+ *  Used by the dan-script (`script.txt`) that aklang2asm consumes. */
 export const OPNAME: string[] = [
   '', 'vol', 'osc_saw', 'osc_tri', 'osc_sine', 'osc_pulse', 'osc_noise',
   'enva', 'envd', 'add', 'mul', 'dly_cyc', 'cmb_flt_n', 'reverb', 'ctrl',
@@ -26,22 +26,13 @@ function emitSlotArgs(slot: Slot, l: number, k: number, sampleLength: number): s
   return renderArgs(slot, l, op.specs);
 }
 
-export function emitInst(patch: Patch): string {
-  let s = '';
-  for (let k = 0; k < 31; k++) {
-    const ins = patch.instruments[k];
-    if (!ins || ins.sampleLength <= 2) continue;
-    s += `// ${ins.name}\r\n`;
-    s += `if (instrument == ${k}) {\r\n`;
-    for (let l = 0; l < 16; l++) {
-      const slot = ins.slots[l];
-      if (!slot || slot.outVar === 0 || slot.fn === 22) continue;
-      const name = OPNAME[slot.fn] ?? '';
-      s += `${VARTEXT[slot.outVar]} = ${name}(${emitSlotArgs(slot, l, k, ins.sampleLength)});\r\n`;
-    }
-    s += `}\r\n`;
+/** (max index with sampleLength>2) + 1. Form1.cs getnumberofhighestinstrument. */
+export function highestInstrument(patch: Patch): number {
+  let hi = 0;
+  for (let i = 0; i < 31; i++) {
+    if ((patch.instruments[i]?.sampleLength ?? 0) > 2) hi = i;
   }
-  return s;
+  return hi + 1;
 }
 
 /**

@@ -3,8 +3,8 @@
 The **CODE** export panel produces a raw m68k binary (the ~2 KB file, e.g.
 `testing-patch.bin` = 2024 bytes). This is the **asm path**: the byte-exact
 reimplementation of *Aklang2Asm V1.1 by Dan/Lemon*, assembled with vasm. It is
-**not** the same artifact as the original GUI's "Export Amiga Binary" (that one
-is the gcc-compiled C blob, ~2× larger — see "Two routes" below).
+the same routine the original tool's **Export ASM Source** writes (AmigaKlang
+V1.5 no longer has the old gcc-compiled "Export Amiga Binary" route).
 
 ## What the bytes are
 
@@ -82,16 +82,3 @@ vasmm68k_mot -Fbin -o exemusic.bin exemusic.asm
 harness `groundtruth/harness/asm-bin.ts` (`npm run asm:bin`) automates exactly this
 as the live oracle.
 
-## Two routes (don't confuse them)
-
-The original Alcatraz AmigaKlangGUI has separate menu items:
-
-| GUI menu | Tool | Output | Size (testing-patch) |
-|----------|------|--------|----------------------|
-| **Export Amiga Binary** | `bin_creator.bat` → m68k-gcc `-flto` on the C, `Makefile-binary`, `elf2hunk` → `exemusic.bin` | gcc-compiled relocatable blob, C entry/ABI | **4464 B** |
-| **Export ASM** + assemble | `aklang2asm.exe` → asm, then vasm `-Fbin` | this document's `AK_Generate` blob | **2024 B** |
-
-The funklang **CODE** button = the **asm route** (the 2024 B file). It is ~half
-the size (hand-written asm vs gcc-compiled C), deterministic, and the size shown
-is exact. The two blobs render identical audio but have **different entry
-conventions** and are **not drop-in interchangeable**.

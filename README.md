@@ -24,8 +24,7 @@ It is faithful where it counts: the audio engine matches the original
 - **Hear it instantly** — a bit-exact reimplementation of the AmigaKlang rendering
   core plays your instrument as you tweak it.
 - **Export real Amiga code** — the **CODE** button generates, entirely in-browser:
-  - the m68k **`.asm`** (`AK_Generate` routine),
-  - the **C** generators (to reuse in your own demo engine), and
+  - the m68k **`.asm`** (`AK_Generate` routine), and
   - the exact Amiga **`.bin`**, with its exact byte size.
 - **Know the size exactly** — the footer shows the patch's *real* assembled `.bin`
   byte count (not an estimate); click it for a per-phase breakdown of what each
@@ -45,9 +44,8 @@ demo with `incbin` and call it. Set these registers and `jsr` to offset 0:
 | `a3` | rendering-progress address |
 
 It's the same blob the original tool's **Export ASM** route produces (the author's
-`Aklang2Asm`), assembled with vasm — typically **~half the size** of the gcc-compiled
-C build ("Export Amiga Binary"). Full details, including the progress modes and the
-asm-vs-gcc distinction, are in **[docs/bin-format.md](docs/bin-format.md)**.
+`Aklang2Asm`), assembled with vasm. Full details, including the progress modes, are
+in **[docs/bin-format.md](docs/bin-format.md)**.
 
 ## Limitations
 
