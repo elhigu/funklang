@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Dev-only oracle: drives the REAL AmigaKlang V1.5 AmigaKlang.Core.dll (not a
+       rebuild from decompiled sources). The DLL is never committed; pass its path
+       with /p:CoreDll=... (tools/refrender-v15/build.ts does this). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyName>RefRenderV15</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="AmigaKlang.Core">
+      <HintPath>$(CoreDll)</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

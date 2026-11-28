@@ -22,6 +22,7 @@
     "e2e:report": "playwright show-report",
     "gen-verification-patches": "tsx groundtruth/tools/gen-verification-patches.ts",
     "gate": "npm run typecheck && npm test && npm run e2e",
+    "oracle:build": "tsx tools/refrender-v15/build.ts",
     "asm:bin": "nix-shell -p mono --run 'npx tsx groundtruth/harness/asm-bin.ts'"
   },
   "keywords": ["amiga", "demoscene", "synthesizer", "m68k", "amigaklang", "chiptune"],
