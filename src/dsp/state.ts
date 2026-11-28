@@ -15,8 +15,8 @@ export const N_DLY_ROWS = 16;
 /** Reverb delays of its 8 parallel comb filters. */
 export const REVERB_DELAYS = [557, 593, 641, 677, 709, 743, 787, 809] as const;
 
-/** First comb row of the reverb in slot `j`. */
-export const reverbBase = (_j: number): number => 16;
+/** First comb row of the reverb in slot `j` (V1.5 `Dsp.reverb`: 16 + instance*8). */
+export const reverbBase = (j: number): number => 16 + j * 8;
 
 /** Comb rows (cfi entries) an op in slot `j` writes: cmb_flt_n → [j], reverb → its 8-row bank. */
 export function cmbRowsFor(fn: number, j: number): number[] {
@@ -56,6 +56,8 @@ export function newOpState(): OpState {
     // Engine populates BEFORE per-tick loop with pre-rendered source bytes
     // for any instrument referenced by clone (17) / chordgen (18) slots.
     cloneBuffers: new Map<number, Int8Array>(),
+    // clone: per-slot 16.16 playback position (V1.5 `Dsp.clonepos`, long[16]).
+    clonepos: new Float64Array(N_SLOTS_MAX),
     // Engine fills with reference to patch.importedSamples for op 20.
     importedSamples: [],
   };

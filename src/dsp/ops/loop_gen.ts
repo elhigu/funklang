@@ -51,55 +51,34 @@
 //   - The op runs ONLY if slot[15].fn === 22 (the GUI's exact trigger).
 
 /**
- * Apply the loop crossfade to an instrument's 8-bit sample buffer, in-place.
- * Pass the instrument's loopOffset / loopLength fields and the
- * `bytes` produced by the per-tick render (length = sampleLength + 1).
+ * Apply the V1.5 loop crossfade to an instrument's 8-bit sample buffer, in
+ * place (port of AmigaKlang.Core `Renderer.loopgen` + `Patch.LoopFade`):
+ *
+ *   fd    = max(0, min(loopLength, loopOffset))   — no crossfade when 0
+ *   start = loopOffset + loopLength - fd           — the last fd bytes of the loop
+ *   step  = 8388352 / fd; rise 0 → 8388352, fall 8388352 → 0
+ *   b[start+i] = (byte)(((sbyte)b[start+i] * (fall>>8) + (sbyte)b[start+i-loopLength] * (rise>>8)) * 2 >> 16)
+ *
+ * The end of the loop is blended with the part in front of the loop start, so
+ * the loop can start anywhere (even at 0, which means no crossfade).
  */
-export function applyLoopGen(
-  bytes: Int8Array,
-  repeatOffset: number,
-  repeatLength: number,
-): void {
-  const len = repeatLength | 0;
-  const off = repeatOffset | 0;
-  if (len <= 0) return;
-
-  // divsw(32767 << 8, len) — C signed-int divide, truncates toward zero.
-  // 32767 << 8 = 0x7FFF00 = 8_388_352.
-  const delta = (8388352 / len) | 0;
-  let rampup = 0;
-  let rampdown = 8388352;
-
-  for (let smp = 0; smp < len; smp++) {
-    const a = (rampup >> 8) & 0xffff;       // short
-    const b = (rampdown >> 8) & 0xffff;     // short
-
-    // (a, b) are non-negative shorts (0..32767) so the int16 cast leaves them.
-    const a16 = (a << 16) >> 16;
-    const b16 = (b << 16) >> 16;
-
-    const idx1 = off + smp;
-    const idx2 = off - len + smp;
-
-    // Defensive bounds — Form1.cs guarantees these never go OOB in
-    // well-formed patches, but we don't want stray crashes on malformed input.
-    const s1 = (idx1 >= 0 && idx1 < bytes.length) ? bytes[idx1]! : 0; // sign-extended
-    const s2 = (idx2 >= 0 && idx2 < bytes.length) ? bytes[idx2]! : 0;
-
-    // mulsw(s1, b) + mulsw(s2, a)  → both already int16. >> 15.
-    const prod1 = Math.imul(s1, b16);
-    const prod2 = Math.imul(s2, a16);
-    let blend = (prod1 + prod2) >> 15;
-    // Truncate to BYTE (int8). The C cast `BYTE blend = …` keeps low 8 bits
-    // sign-extended on store; Int8Array does the same automatically.
-    blend = (blend << 24) >> 24;
-
-    if (idx1 >= 0 && idx1 < bytes.length) {
-      bytes[idx1] = blend;
+export function applyLoopGen(bytes: Int8Array, loopOffset: number, loopLength: number): void {
+  const len = loopLength | 0;
+  const fd = Math.max(0, Math.min(len, loopOffset | 0));
+  if (fd <= 0) return;
+  const start = (loopOffset | 0) + len - fd;
+  const step = (8388352 / fd) | 0;
+  let rise = 0;
+  let fall = 8388352;
+  for (let i = 0; i < fd; i++) {
+    const a = start + i;
+    const b = a - len;
+    if (a >= 0 && a < bytes.length && b >= 0) {
+      const mix = (Math.imul(bytes[a]!, (fall >> 8) << 16 >> 16) + Math.imul(bytes[b]!, (rise >> 8) << 16 >> 16)) * 2;
+      bytes[a] = mix >> 16;
     }
-
-    rampup += delta;
-    rampdown -= delta;
+    rise += step;
+    fall -= step;
   }
 }
 

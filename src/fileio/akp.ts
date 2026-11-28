@@ -92,6 +92,12 @@ function readInstrument(r: BinReader): Instrument {
   for (let i = 0; i < N_SLOTS_MAX; i++) {
     slots.push(readSlot(r, ins));
   }
+  // AmigaKlang V1.5 runs the loop generator only from slot 16 (index 15); a
+  // loop_gen stored in any other slot (older funklang saves) is inert there,
+  // so load it as an empty slot rather than let the preview loop.
+  for (let i = 0; i < slots.length; i++) {
+    if (i !== 15 && isPostRenderOp(slots[i]!.fn)) slots[i] = emptySlot();
+  }
   // Trim trailing all-zero slots from the in-memory model so the editor only
   // surfaces filled rows. The serializer always re-pads back to 20.
   let end = slots.length;

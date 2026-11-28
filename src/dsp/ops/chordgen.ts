@@ -34,7 +34,7 @@
 //   - The buf accumulator is int; final clamp to short.
 
 import type { OpFn } from '../types';
-import { clampI16, toI16 } from './_helpers';
+import { clampI16 } from './_helpers';
 
 // Walking pattern: (note → (multiplier, shift-amount)). When mult==-1 the
 // "sample<<1" form is used. Order matches synthnodes.h ascending n.
@@ -53,45 +53,22 @@ const STEPS: ReadonlyArray<[note: number, mult: number, shr: number]> = [
   [12, -1,  0],   // sample << 1
 ];
 
-function readSrcByte(src: Int8Array | undefined, addr: number): number {
-  if (!src) return 0;
-  if (addr < 0 || addr >= src.length) return 0;
-  return src[addr]!;     // Int8Array — already sign-extended on read
-}
-
 export const op_chordgen: OpFn = (state, _slotIdx, vars, slot, t) => {
-  const srcInst = slot.gain;
-  const src = state.cloneBuffers.get(srcInst);
-  // refrender.c case 18: if src missing/out-of-range → 0.
+  // V1.5 Dsp.chordgen: n1/n2/n3/shift are unsigned bytes, `sample` is an int,
+  // and a voice whose position is at or past the source length reads 0 (At()).
+  const src = state.cloneBuffers.get(slot.gain);
   if (!src) return 0;
-
-  const n1 = (slot.freq  << 24) >> 24;     // BYTE (signed int8)
-  const n2 = (slot.width << 24) >> 24;
-  const n3 = (slot.val1  << 24) >> 24;
-  // shift: literal val2Value, OR variable[val2] when val2 > 0 (Form1.cs
-  // case 18 line 1338-1341). pickByte semantics.
-  const shift = (slot.val2 > 0 && slot.val2 <= 4)
-    ? (vars[slot.val2]! & 0xff)
-    : (slot.val2Value & 0xff);
-
-  // First term: *(BYTE*)(BaseAdr + sample) << 7
-  let buf = (readSrcByte(src, t) << 7) | 0;
-
-  // mulsw: sample truncates to int16. We mirror via toI16.
-  const sampI16 = toI16(t);
-
+  const length = src.length;
+  const at = (pos: number): number => (pos >= length || pos < 0 ? 0 : src[pos]! << 7);
+  const n1 = slot.freq & 0xff;
+  const n2 = slot.width & 0xff;
+  const n3 = slot.val1 & 0xff;
+  const shift = (slot.val2 > 0 && slot.val2 <= 4) ? (vars[slot.val2]! & 0xff) : (slot.val2Value & 0xff);
+  let buf = at(t);
   for (const [note, mult, shr] of STEPS) {
     if (n1 !== note && n2 !== note && n3 !== note) continue;
-    let offset: number;
-    if (mult === -1) {
-      // sample << 1
-      offset = (t << 1) | 0;
-    } else {
-      // (mulsw(sample, mult)) >> shr
-      offset = (Math.imul(sampI16, mult) >> shr) | 0;
-    }
-    const addr = (shift + offset) | 0;
-    buf = (buf + (readSrcByte(src, addr) << 7)) | 0;
+    const offset = mult === -1 ? (t << 1) : (Math.imul(t, mult) >> shr);
+    buf = (buf + at(offset + shift)) | 0;
   }
   return clampI16(buf);
 };

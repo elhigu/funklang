@@ -99,7 +99,7 @@ const REVERSE_FLAGS = [
 //   reverb            : feedback 0..127, gain 0..128 (Form1.cs 12708, 12701)
 //   sv_flt_n          : cutoff 0..127, resonance 0..127 (Form1.cs 12831, 12824)
 //   onepole_flt       : cutoff 0..127  (Form1.cs 14297)
-//   clone             : transpose -16384..32830 (Form1.cs 13871/13870), offset 0..32767 (Form1.cs 13916)
+//   clone             : transpose -32768..32767 (V1.5 Layout.cs hScrollBarCloneTransposeValue: -32768..32830, LargeChange 64), offset 0..32767
 //   chordgen          : shift 0..127  (Form1.cs 13700)
 //   sh                : step 0..127  (Form1.cs 14082)
 //   adsr              : attack/decay/release 0..255, sustain 0..127, gain 0..128 (Form1.cs 12240/12254/12294, 12287, 12280)
@@ -331,7 +331,8 @@ export const OP_DEFS: ReadonlyArray<OpDef> = [
 
   // ── 17: clone ─────────────────────────────────────────────
   // Form1.cs case 17 (2019-2055 / 5328-5394):
-  //   transpose: freq/freqVal (var-or-const, range -16384..32830)
+  //   transpose: freq/freqVal (var-or-const, range -32768..32767; V1.5: −32768 = one
+  //              octave down, 0 = original speed, 32767 = one octave up; modulatable)
   //   srcInstr:  gain (instr-ref 0..30) — NOTE this overloads "gain"!
   //   reverse:   gainVal (0=fwd, 1=rev — ComboBoxCloneReverse: ["No","Yes"])
   //   offset:    val2Value (const, 0..32767)
@@ -340,7 +341,7 @@ export const OP_DEFS: ReadonlyArray<OpDef> = [
     code: 17, name: 'clone', category: 'cross', crossInstrument: true,
     params: [
       { field: 'freqVal', selector: 'freq',
-        type: { kind: 'var-or-const', min: -16384, max: 32830, label: 'transpose' } },
+        type: { kind: 'var-or-const', min: -32768, max: 32767, label: 'transpose' } },
       { field: 'gain', type: { kind: 'instr-ref', label: 'source' } },
       { field: 'gainVal', type: { kind: 'enum', options: REVERSE_FLAGS, label: 'dir' } },
       { field: 'val2Value', type: { kind: 'const-int', min: 0, max: 32767, label: 'offset' } },

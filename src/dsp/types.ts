@@ -73,6 +73,9 @@ export interface OpState {
   // each referenced source instrument (Option A in the porting plan).
   cloneBuffers: Map<number, Int8Array>;
 
+  // clone (op 17): per-slot 16.16 playback position, reset per instrument.
+  clonepos: Float64Array;
+
   // Imported-sample data, indexed 0..7. Engine copies a reference from
   // the enclosing patch before the per-tick loop so imported_sample (op
   // 20) can read without needing access to the full Patch object.
