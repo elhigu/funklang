@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **LOAD EXAMPLE works again.** AmigaKlang's GitHub repository (where the examples
+  were fetched from) is gone, so every click showed "Couldn't reach GitHub". The 17
+  example patches now ship with funklang (with their authors' permission) and load
+  from the site itself; the dead "AmigaKlang on GitHub" link is removed and the
+  example authors are credited in ABOUT.
+
 ### Added
 - **`.mod` export.** The EXPORT panel can now download an empty ProTracker
   module with every instrument's rendered 8-bit sample baked into the matching
