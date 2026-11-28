@@ -7,11 +7,15 @@
 // See funklang/docs/dsp-reference.md for what the harness computes.
 
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BIN = resolve(HERE, '../../tools/refrender/refrender');
+
+/** Whether the C reference-render binary has been built (see Makefile). */
+export const hasRefrender = (): boolean => existsSync(BIN);
 
 export function refrender(patchPath: string, instrIdx: number): Int16Array {
   const buf = execFileSync(BIN, [patchPath, String(instrIdx)], {

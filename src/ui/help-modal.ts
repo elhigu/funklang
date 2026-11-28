@@ -96,9 +96,11 @@ export function helpOverlayHtml(): string {
             then Shrinkler-WASM). A <span class="size-spin">⟳</span> spins while a new patch
             assembles; results cache. Click the footer for a per-phase breakdown; the op
             picker shows each op's exact size delta. <strong>EXPORT</strong> (top menu)
-            downloads the <code>.asm</code>, the C generators, and the exact <code>.bin</code>.
-            Patches the generator can't build (e.g. variable <code>enva</code>, or a required
-            input left unwired) read <em>size unavailable</em>.</p>
+            downloads the <code>.asm</code>, the C generators, the exact <code>.bin</code>, and
+            a <code>.mod</code> (every instrument's rendered sample baked into an empty
+            ProTracker module, ready to load in a tracker). Patches the generator can't build
+            (e.g. variable <code>enva</code>, or a required input left unwired) read
+            <em>size unavailable</em>.</p>
             <p>The bottom-right badge is an activity light: it blinks
             <strong>ASSEMBLING</strong> / <strong>SHRINKLING</strong> while the .bin is being
             built or packed, <strong>PLAYING</strong> while audio sounds, and rests at a

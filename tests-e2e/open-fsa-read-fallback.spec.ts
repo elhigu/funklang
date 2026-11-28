@@ -22,15 +22,14 @@
 
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename } from 'node:path';
+import { loctroFixture, hasLoctro } from '../tools/external-paths';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-const FIXTURE = resolve(__dirname, '../../loctro5 3 chippisamplea.akp');
-const FIXTURE_NAME = 'loctro5 3 chippisamplea.akp';
+const FIXTURE = loctroFixture();
+const FIXTURE_NAME = basename(FIXTURE);
 
 test('OPEN PATCH falls back to <input> when FSA picker succeeds but the read fails', async ({ page }) => {
+  test.skip(!hasLoctro(), 'loctro5 fixture unavailable — set AKLANG_LOCTRO_FIXTURE');
   // Read the fixture once (Node side) and inject its bytes into the page
   // as a base64 string so the page-side stub can hand them to the input.
   const bytes = await readFile(FIXTURE);

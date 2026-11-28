@@ -12,8 +12,9 @@ import { tmpdir } from 'node:os';
 import type { Patch } from '../../src/patch/types';
 import { emitDanScript } from '../../src/codegen/emit-inst';
 import { assembleM68k } from '../../src/asm/vasm';
+import { aklang2asmExe } from '../../tools/external-paths';
 
-const AKLANG2ASM = join(import.meta.dirname, '..', '..', '..', 'exe_creator', 'aklang2asm.exe');
+const AKLANG2ASM = aklang2asmExe();
 
 export interface AsmBinResult {
   ok: boolean;
