@@ -1,32 +1,21 @@
+// The dan-script (`script.txt`) that aklang2asm consumes — a direct port of
+// AmigaKlang V1.5 `ExeCreator.BuildScript` (AmigaKlang.Core/ExeCreator.cs).
+// Verified line-for-line against the real V1.5 by tests/codegen/dan-script-v15.test.ts.
 import type { Patch, Slot } from '../patch/types';
-import { VARTEXT, renderArgs } from './arg-emit';
-import { OP_ARGS } from './op-args';
-import { emitClone, emitImported, emitAdsr } from './emit-inst-special';
 
-/** 25-entry op-name table, Form1.cs line 41. 17 (clone) and 20 (imported) are
- *  blank because they emit a bare expression (prefix already opened a paren).
- *  Used by the dan-script (`script.txt`) that aklang2asm consumes. */
-export const OPNAME: string[] = [
-  '', 'vol', 'osc_saw', 'osc_tri', 'osc_sine', 'osc_pulse', 'osc_noise',
-  'enva', 'envd', 'add', 'mul', 'dly_cyc', 'cmb_flt_n', 'reverb', 'ctrl',
-  'sv_flt_n', 'distortion', '', 'chordgen', 'sh', '', 'onepole_flt',
-  '', 'adsr', 'vocoder',
+/** V1.5 `Functions.FunctionText` (27 entries; 17/20/22 emit their own form). */
+export const OPNAME: readonly string[] = [
+  '', 'vol', 'osc_saw', 'osc_tri', 'osc_sine', 'osc_pulse', 'osc_noise', 'enva', 'envd', 'add',
+  'mul', 'dly_cyc', 'cmb_flt_n', 'reverb', 'ctrl', 'sv_flt_n', 'distortion', '', 'chordgen', 'sh',
+  '', 'onepole_flt', '', 'adsr', 'vocoder', 'samplemixer', 'bytebeat',
 ];
 
-function emitSlotArgs(slot: Slot, l: number, k: number, sampleLength: number): string {
-  const fn = slot.fn;
-  if (fn === 17) return emitClone(slot, k);
-  if (fn === 20) return emitImported(slot);
-  if (fn === 23) return emitAdsr(slot, l, sampleLength);
-  const op = OP_ARGS[fn];
-  if (!op) throw new Error(`unsupported op fn=${fn} (instrument ${k + 1}, slot ${l})`);
-  if (op.errIfVal1Zero && slot.val1 === 0) {
-    throw new Error(`Error in instrument ${k + 1}: ${OPNAME[fn]} requires a val1 variable`);
-  }
-  return renderArgs(slot, l, op.specs);
-}
+const VARTEXT = ['', 'v1', 'v2', 'v3', 'v4'] as const;
+const v = (n: number): string => VARTEXT[n] ?? '';
+/** V1.5 `VarOr(select, value)`: the literal when select <= 0, else the variable name. */
+const varOr = (select: number, value: number): string => (select <= 0 ? String(value) : v(select));
 
-/** (max index with sampleLength>2) + 1. Form1.cs getnumberofhighestinstrument. */
+/** (max index with sampleLength>2) + 1 — V1.5 `Patch.HighestInstrument`. */
 export function highestInstrument(patch: Patch): number {
   let hi = 0;
   for (let i = 0; i < 31; i++) {
@@ -35,28 +24,87 @@ export function highestInstrument(patch: Patch): number {
   return hi + 1;
 }
 
+/** V1.5 `Renderer.AdsrParams` → the 7 numbers written for `adsr(...)`. */
+export function adsrArgs(slot: Slot, k: number, sampleLength: number): string {
+  const num = (slot.val2Value << 8) + 1;
+  const num2 = (slot.val1Value << 8) + 1;
+  const num3 = (slot.freqVal << 8) + 1;
+  const sustainLength = sampleLength - num - num2 - num3;
+  const b = slot.gainVal & 0xff;
+  const num4 = ((slot.widthVal << 8) << 16) >> 16; // (short)(widthVal << 8)
+  const peak = (32767 * b) << 1;
+  const sustainLevel = (num4 * b) << 1;
+  const attack = Math.trunc(peak / num);
+  const decay = Math.trunc((peak - sustainLevel) / num2);
+  const release = Math.trunc(sustainLevel / num3);
+  return `${k}, ${attack}, ${decay}, ${sustainLevel}, ${sustainLength}, ${release}, ${peak}`;
+}
+
+/** Arguments of one slot statement, or null when V1.5 writes no statement. */
+function slotArgs(s: Slot, k: number, sampleLength: number): string | null {
+  const gain = varOr(s.gain, s.gainVal);
+  const freq = varOr(s.freq, s.freqVal);
+  const val2 = varOr(s.val2, s.val2Value);
+  switch (s.fn) {
+    case 1: case 16: return `${v(s.val1)}, ${gain}`;
+    case 2: case 3: case 4: return `${k}, ${freq}, ${gain}`;
+    case 5: return `${k}, ${freq}, ${gain}, ${varOr(s.width, s.widthVal)}`;
+    case 6: return gain;
+    case 7: return `${k}, ${s.val1Value}, 0, ${gain}`;
+    case 8: return `${k}, ${s.val1Value}, ${s.val2Value}, ${gain}`;
+    case 9: case 10: return `${v(s.val1)}, ${val2}`;
+    case 11: return `${k}, ${v(s.val1)}, ${freq}, ${gain}`;
+    case 12: return `${k}, ${v(s.val1)}, ${freq}, ${val2}, ${gain}`;
+    case 13: return `${v(s.val1)}, ${val2}, ${gain}`;
+    case 14: return v(s.val1);
+    case 15: return `${k}, ${v(s.val1)}, ${freq}, ${val2}, ${s.gain}`;
+    case 18: return `${k}, ${s.gain}, ${s.freq}, ${s.width}, ${s.val1}, ${val2}`;
+    case 19: return `${k}, ${v(s.val1)}, ${gain}`;
+    case 21: return `${k}, ${v(s.val1)}, ${freq}, ${s.gain}`;
+    case 23: return adsrArgs(s, k, sampleLength);
+    default: return null;
+  }
+}
+
+/** V1.5 `CloneTransposed`: a transpose variable, or a non-zero literal. */
+const cloneTransposed = (s: Slot): boolean => (s.freq <= 0 ? s.freqVal !== 0 : true);
+
 /**
- * Dan-script (`script.txt`) — the input format consumed by Aklang2Asm.exe.
- * Mirrors Form1.cs 6477–6700: an imports line (8 sample lengths), then per
- * instrument a `$ name, sampleLen, loopOffset, loopLength, Y|N` header (Y iff a
- * loop_gen sits in slot 15), a `#` separator, and the same `vN = op(args);`
- * statements as Inst.h. This is the bridge to the m68k asm path.
+ * Dan-script (`script.txt`): an imports line, then per instrument up to the
+ * highest one a `$ name, sampleLen, loopOffset, loopLength, Y|N` header (Y iff
+ * a loop generator sits in slot 16), `#`, one `vN = op(args);` per slot, and a
+ * blank line.
  */
 export function emitDanScript(patch: Patch): string {
   const imports = Array.from({ length: 8 }, (_, j) => patch.importedSamples[j]?.data.length ?? 0);
   let s = imports.join(', ') + '\r\n';
   const highest = highestInstrument(patch);
-  for (let k = 0; k < highest; k++) {
-    const ins = patch.instruments[k];
-    const sampleLength = ins?.sampleLength ?? 0;
-    const loopGen = ins?.slots[15]?.fn === 22 ? 'Y' : 'N';
-    s += `$ ${ins?.name ?? ''}, ${sampleLength}, ${ins?.loopOffset ?? 0}, ${ins?.loopLength ?? 0}, ${loopGen}\r\n#\r\n`;
-    if (!ins) continue;
-    for (let l = 0; l < 16; l++) {
-      const slot = ins.slots[l];
+  for (let j = 0; j < highest; j++) {
+    const ins = patch.instruments[j]!;
+    const loopGen = ins.slots[15]?.fn === 22 ? 'Y' : 'N';
+    s += `$ ${ins.name}, ${ins.sampleLength}, ${ins.loopOffset}, ${ins.loopLength}, ${loopGen}\r\n#\r\n`;
+    for (let k = 0; k < 16; k++) {
+      const slot = ins.slots[k];
       if (!slot || slot.outVar === 0 || slot.fn === 22) continue;
-      s += `${VARTEXT[slot.outVar]} = ${OPNAME[slot.fn] ?? ''}(${emitSlotArgs(slot, l, k, sampleLength)});\r\n`;
+      const out = `${v(slot.outVar)} = ${OPNAME[slot.fn] ?? ''}`;
+      if (slot.fn === 17) {
+        const kind = slot.gainVal === 0 ? 'clone' : 'clone_reverse';
+        s += `${out}${kind}(smp,${slot.gain}, ${slot.val2Value}`;
+        if (cloneTransposed(slot)) s += `, ${varOr(slot.freq, slot.freqVal)}`;
+        s += ');\r\n';
+        continue;
+      }
+      if (slot.fn === 20) {
+        s += `${out}imported_sample(smp,${slot.gain});\r\n`;
+        continue;
+      }
+      const args = slotArgs(slot, k, ins.sampleLength);
+      if (args === null) {
+        throw new Error(`unsupported op fn=${slot.fn} (instrument ${j + 1}, slot ${k + 1})`);
+      }
+      s += `${out}(${args});\r\n`;
     }
+    s += '\r\n';
   }
   return s;
 }
