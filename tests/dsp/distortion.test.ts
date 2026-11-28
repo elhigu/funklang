@@ -4,9 +4,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makePatch, runBoth, fp } from './_dsp_helpers';
+import { makePatch, runBoth, fp, oracleReady } from './_dsp_helpers';
 
-describe('op distortion (code 16)', () => {
+describe.skipIf(!oracleReady())('op distortion (code 16)', () => {
   it.each([
     { name: 'soft gain 64',   freqVal: 1024, sawGain: 127, distGain: 64 },
     { name: 'hard gain 200',  freqVal: 256,  sawGain: 127, distGain: 200 },

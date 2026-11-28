@@ -29,10 +29,10 @@
 //   - hpf uses the post-update lpf; clamp on each line.
 
 import type { OpFn } from '../types';
-import { pickShort, clampI16, toI16 } from './_helpers';
+import { pickShort, clampI16, toI16, inVar } from './_helpers';
 
 export const op_sv_flt_n: OpFn = (state, slotIdx, vars, slot, _t) => {
-  const val = (slot.val1 > 0 && slot.val1 <= 4) ? vars[slot.val1]! : 0;
+  const val = inVar(vars, slot.val1);
   const cutoff = pickShort(slot.freq, slot.freqVal, vars);
   const reso = (slot.val2 > 0 && slot.val2 <= 4)
     ? (vars[slot.val2]! & 0xff)

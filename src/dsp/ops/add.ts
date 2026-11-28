@@ -6,10 +6,10 @@
 //   val2 = pick_short(slot.val2, slot.val2Value, vars)
 
 import type { OpFn } from '../types';
-import { pickShort, clampI16 } from './_helpers';
+import { pickShort, clampI16, inVar } from './_helpers';
 
 export const op_add: OpFn = (_state, _slotIdx, vars, slot, _t) => {
-  const a = (slot.val1 > 0 && slot.val1 <= 4) ? vars[slot.val1]! : 0;
+  const a = inVar(vars, slot.val1);
   const b = pickShort(slot.val2, slot.val2Value, vars);
   return clampI16(a + b);
 };

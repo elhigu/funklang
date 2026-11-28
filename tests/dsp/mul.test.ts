@@ -4,9 +4,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makePatch, runBoth, fp } from './_dsp_helpers';
+import { makePatch, runBoth, fp, oracleReady } from './_dsp_helpers';
 
-describe('op mul (code 10)', () => {
+describe.skipIf(!oracleReady())('op mul (code 10)', () => {
   it.each([
     { name: 'half-scale',   freqVal: 1024, sawGain: 127, val2Value: 16384 },
     { name: 'unit scale',   freqVal: 256,  sawGain: 100, val2Value: 32767 },

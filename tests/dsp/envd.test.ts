@@ -2,9 +2,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makePatch, runBoth, fp } from './_dsp_helpers';
+import { makePatch, runBoth, fp, oracleReady } from './_dsp_helpers';
 
-describe('op envd (code 8)', () => {
+describe.skipIf(!oracleReady())('op envd (code 8)', () => {
   it.each([
     { name: 'decay=0  sustain=0  gain=127', decay: 0,   sustain: 0,   envGain: 127 },
     { name: 'decay=10 sustain=32 gain=200', decay: 10,  sustain: 32,  envGain: 200 },

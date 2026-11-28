@@ -30,12 +30,10 @@ export interface WaveViewer {
           loopLength: number;
           showLoop?: boolean | undefined;
           /**
-           * Klang's renderer emits `instrument.sampleLength + 1` samples
-           * (one tail tick beyond the audible region, see dsp-reference
-           * §7). When the caller passes the instrument's authoritative
-           * length here, the meta line reports THAT instead of the raw
-           * buffer length — so the user sees the same even value they
-           * just typed into the sample-length field.
+           * The instrument's authoritative (always even) length. When the
+           * caller passes it, the meta line reports THAT instead of the raw
+           * buffer length — so the user sees the same even value they just
+           * typed into the sample-length field.
            */
           instrumentLength?: number | undefined;
         }

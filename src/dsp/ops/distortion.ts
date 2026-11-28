@@ -23,11 +23,11 @@
 //     promoted to int).
 
 import type { OpFn } from '../types';
-import { pickByte, clampI16, toI16, absI16 } from './_helpers';
+import { pickByte, clampI16, toI16, absI16, inVar } from './_helpers';
 
 export const op_distortion: OpFn = (_state, _slotIdx, vars, slot, _t) => {
   // val arg is int — sign-extend from the v[] short.
-  const v0 = (slot.val1 > 0 && slot.val1 <= 4) ? vars[slot.val1]! : 0;
+  const v0 = inVar(vars, slot.val1);
   const gain = pickByte(slot.gain, slot.gainVal, vars);
 
   // val = clamp(val * gain >> 5)

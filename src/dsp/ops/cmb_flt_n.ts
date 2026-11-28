@@ -31,10 +31,10 @@
 //   - buffern is row-major Int16Array — index as instance * 2048 + i.
 
 import type { OpFn } from '../types';
-import { pickShort, pickByte, clampI16, vol, toI16 } from './_helpers';
+import { pickShort, pickByte, clampI16, vol, toI16, inVar } from './_helpers';
 
 export const op_cmb_flt_n: OpFn = (state, slotIdx, vars, slot, _t) => {
-  const val = (slot.val1 > 0 && slot.val1 <= 4) ? vars[slot.val1]! : 0;
+  const val = inVar(vars, slot.val1);
   let delay = pickShort(slot.freq, slot.freqVal, vars);
   if (delay > 2047) delay = 2047;
   const feedback = (slot.val2 > 0 && slot.val2 <= 4)

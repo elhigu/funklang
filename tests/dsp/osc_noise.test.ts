@@ -2,9 +2,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makePatch, runBoth, fp } from './_dsp_helpers';
+import { makePatch, runBoth, fp, oracleReady } from './_dsp_helpers';
 
-describe('op osc_noise (code 6)', () => {
+describe.skipIf(!oracleReady())('op osc_noise (code 6)', () => {
   it.each([
     { name: 'gain 64',  gainVal: 64 },
     { name: 'gain 127', gainVal: 127 },

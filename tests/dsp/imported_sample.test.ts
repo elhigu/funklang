@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { emptySlot, emptyPatch } from '../../src/patch/types';
 import type { Patch } from '../../src/patch/types';
-import { runBoth, fp } from './_dsp_helpers';
+import { runBoth, fp, oracleReady } from './_dsp_helpers';
 
 function patchWithImport(
   impIdx: number,
@@ -27,7 +27,7 @@ function patchWithImport(
   return p;
 }
 
-describe('op imported_sample (code 20)', () => {
+describe.skipIf(!oracleReady())('op imported_sample (code 20)', () => {
   it('short ramp (length < sampleLength)', () => {
     const data = new Int8Array(64);
     for (let i = 0; i < data.length; i++) data[i] = i - 32;

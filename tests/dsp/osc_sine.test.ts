@@ -2,9 +2,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makePatch, runBoth, fp } from './_dsp_helpers';
+import { makePatch, runBoth, fp, oracleReady } from './_dsp_helpers';
 
-describe('op osc_sine (code 4)', () => {
+describe.skipIf(!oracleReady())('op osc_sine (code 4)', () => {
   it.each([
     { name: 'freq 256 gain 64',  freqVal: 256,  gainVal: 64 },
     { name: 'freq 1 gain 127',   freqVal: 1,    gainVal: 127 },

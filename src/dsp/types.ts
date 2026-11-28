@@ -4,12 +4,12 @@
 import type { Slot } from '../patch/types';
 
 export interface RenderResult {
-  /** Pre-truncation v1 per tick, length = sampleLength + 1 (inclusive loop). */
+  /** v1 per tick (full 16 bit), length = sampleLength. */
   sample: Int16Array;
   /** One Int16Array per slot, same length as sample; the output written by each slot per tick. */
   slotTaps: Int16Array[];
   /**
-   * 8-bit Amiga sample bytes (v1 >> 8, bytes [0,1] zeroed). When the
+   * 8-bit Amiga sample bytes (v1 >> 8). When the
    * instrument has op22 in slot[15] the bytes also reflect the loop-
    * generator crossfade applied to the tail. This is what clone (op 17)
    * and chordgen (op 18) read when this instrument is a source.
@@ -53,6 +53,8 @@ export interface OpState {
   // - reverb internally calls cmb_flt_n with instances 16..23 (shares
   //   `buffern` AND the same cmb_flt_n_i[] index array)
   buffern: Int16Array;
+  // dly_cyc delay lines (V1.5 `buffercyc[16, 2048]`), separate from buffern.
+  buffercyc: Int16Array;
   // cmb_flt_n local-static index `i[24]` — NOT cleared by clr_buf in C
   // (process-static), but for per-instrument renders we treat it as
   // per-OpState to match refrender's per-instrument reset behavior.

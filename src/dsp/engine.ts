@@ -1,195 +1,204 @@
-// JS DSP render engine. Bit-exact against the C refrender harness.
+// JS DSP render engine — bit-exact against the AmigaKlang V1.5 renderer
+// (AmigaKlang.Core `Renderer.RenderAll` / `generate`, `Dsp.Reset`).
 //
-// Driver semantics (paraphrase of main-binary.c::synth, verified via
-// refrender.c):
-//   - For each instrument: v1=v2=v3=v4=0 ONCE (outside the sample loop),
-//     then for smp in 0..sampleLength INCLUSIVE, iterate all slots.
-//   - Skip a slot if outVar == 0 OR fn == 0 OR fn == 22 (loop config).
-//   - Each op returns an Int16 value; we truncate to Int16 on store to
-//     variables[outVar] (mirrors `short out` → `v[outVar] = out`).
-//   - Final per-tick output is v1 (pre-truncation; we store full Int16).
+// V1.5 renders the WHOLE patch in instrument order 0..30:
+//   - the noise LFSR (g_x1/g_x2/g_x3) is seeded ONCE per pass and runs on from
+//     instrument to instrument;
+//   - per instrument `Dsp.Reset()` clears oscillator / S&H / filter / ADSR /
+//     delay-line / clone state and `variable[]` is zeroed — but the delay and
+//     comb WRITE POSITIONS (`dci[]`, `cfi[]`) are NOT reset: they carry over;
+//   - every slot with a function runs, also when its output variable is 0
+//     (it then writes the scratch `variable[0]`);
+//   - the tick loop is `smp < samplelength` (exclusive), each tick stores
+//     `(byte)(variable[1] >> 8)`; there is no zeroing of bytes 0/1;
+//   - loop_gen runs after the instrument when slot 15 holds fn 22;
+//   - clone / chordgen read the bytes of an instrument rendered EARLIER in the
+//     pass; a source at or after the current instrument reads silence (a fresh
+//     renderer's zeroed buffer).
 //
-// Persistent (process-global) state in C:
-//   - osc_noise statics (g_x1/x2/x3): NEVER reset by clr_buf — sequence
-//     continues across all instrument renders.
-//   - cmb_flt_n local-static i[24]: NEVER reset by refrender's per-
-//     instrument cleanup. Starts at 0 (BSS), persists thereafter.
-//   - dly_cyc local-static i[16]: same as cmb_flt_n_i — persists.
-//
-// To match refrender, when rendering a clone/chordgen source recursively
-// these statics must carry over into the parent render. We expose a
-// `Persistent` carrier that the engine threads through recursive calls.
-//
-// See funklang/docs/dsp-reference.md §7 for citations.
+// `renderPatch` implements that pass with a per-instrument cache: an instrument
+// is re-rendered only when its own content, the results it reads, or the part
+// of the carried state it touches changed.
 
-import type { Patch } from '../patch/types';
+import type { Patch, Instrument } from '../patch/types';
 import { OPS } from './ops/index';
-import { newOpState } from './state';
-import { toI16 } from './ops/_helpers';
+import { newOpState, cmbRowsFor, N_CMB_ROWS, N_DLY_ROWS } from './state';
 import { applyLoopGen, shouldRunLoopGen } from './ops/loop_gen';
-import type { RenderResult } from './types';
+import type { RenderResult, OpFn } from './types';
 
-export class CyclicCloneError extends Error {
-  constructor(public chain: number[]) {
-    super(`cyclic clone through instruments ${chain.join('→')}`);
-  }
+const NOISE_SEED: readonly [number, number, number] = [0x67452301 | 0, 0xefcdab89 | 0, 0];
+
+/** State that V1.5 carries from one instrument to the next. */
+interface Carried {
+  noise: [number, number, number];
+  dci: Int16Array; // dly_cyc write positions, per slot
+  cfi: Int16Array; // cmb_flt_n / reverb write positions, per comb row
 }
 
-/** Process-global statics that persist across instrument renders in refrender. */
-interface Persistent {
-  noise_x1: number;
-  noise_x2: number;
-  noise_x3: number;
-  cmb_flt_n_i: Int16Array;   // shared instance index for cmb_flt_n / reverb
-  dly_cyc_i: Int16Array;     // separate instance index for dly_cyc
-  /**
-   * Shared cache of pre-rendered source bytes — equivalent to refrender's
-   * `sampleBytes[N_INSTRUMENTS]` + `renderState[]` arrays. Each entry is
-   * a clone-ready Int8Array (already zero-patched at bytes 0/1). When a
-   * source is rendered for one parent, the result is reused for any
-   * subsequent clone/chordgen reference in this render tree.
-   */
-  cloneCache: Map<number, Int8Array>;
+const seedCarried = (): Carried => ({
+  noise: [NOISE_SEED[0], NOISE_SEED[1], NOISE_SEED[2]],
+  dci: new Int16Array(N_DLY_ROWS),
+  cfi: new Int16Array(N_CMB_ROWS),
+});
+
+/** Which carried entries an instrument reads/writes (derived from its slots). */
+interface Touch { noise: boolean; dci: number[]; cfi: number[] }
+
+function touchOf(ins: Instrument): Touch {
+  const t: Touch = { noise: false, dci: [], cfi: [] };
+  ins.slots.forEach((s, j) => {
+    if (j >= 16) return;
+    if (s.fn === 6) t.noise = true;
+    else if (s.fn === 11) t.dci.push(j);
+    else if (s.fn === 12 || s.fn === 13) t.cfi.push(...cmbRowsFor(s.fn, j));
+  });
+  return t;
 }
 
-function newPersistent(): Persistent {
-  return {
-    noise_x1: 0x67452301 | 0,
-    noise_x2: 0xefcdab89 | 0,
-    noise_x3: 0,
-    cmb_flt_n_i: new Int16Array(24),
-    dly_cyc_i: new Int16Array(20),
-    cloneCache: new Map<number, Int8Array>(),
-  };
+interface CacheEntry {
+  key: string;
+  result: RenderResult;
+  /** Values of the touched carried entries after this instrument. */
+  outNoise: [number, number, number] | null;
+  outDci: number[];
+  outCfi: number[];
 }
 
-export function renderInstrument(
-  patch: Patch,
-  instrIdx: number,
-  _resolving: Set<number> = new Set(),
-  _persistent: Persistent = newPersistent(),
-): RenderResult {
-  if (_resolving.has(instrIdx)) {
-    throw new CyclicCloneError([..._resolving, instrIdx]);
-  }
-  const ins = patch.instruments[instrIdx];
-  if (!ins) {
-    throw new RangeError(`instrument ${instrIdx} does not exist`);
-  }
-  _resolving.add(instrIdx);
+/** Opaque per-patch render cache (one per loaded patch in the UI). */
+export interface RenderCache { entries: Map<number, CacheEntry> }
 
-  // INCLUSIVE loop: main-binary.c uses `smp <= SmpLength`, so we render
-  // sampleLength+1 ticks. dsp-reference.md §7 observation #2.
-  // Guard for negative sampleLength → at least 1 sample like refrender.c.
-  const total = ins.sampleLength < 0 ? 1 : ins.sampleLength + 1;
+export function createRenderCache(): RenderCache {
+  return { entries: new Map() };
+}
+
+let nextId = 1;
+const ids = new WeakMap<object, number>();
+const idOf = (o: object): number => {
+  let v = ids.get(o);
+  if (v === undefined) { v = nextId++; ids.set(o, v); }
+  return v;
+};
+
+function cacheKey(patch: Patch, idx: number, ins: Instrument, touch: Touch, carried: Carried,
+  results: ReadonlyArray<RenderResult | null>): string {
+  const deps: number[] = [];
+  const imports: number[] = [];
+  for (const s of ins.slots) {
+    if (s.fn === 17 || s.fn === 18) {
+      const src = s.gain;
+      const r = src < idx ? results[src] : null;
+      deps.push(src, r ? idOf(r) : 0, patch.instruments[src]?.sampleLength ?? 0);
+    } else if (s.fn === 20) {
+      const d = patch.importedSamples[s.gain]?.data;
+      imports.push(s.gain, d ? idOf(d) : 0, d?.length ?? 0);
+    }
+  }
+  const carriedIn = [
+    touch.noise ? carried.noise.join(',') : '',
+    touch.dci.map((r) => carried.dci[r]).join(','),
+    touch.cfi.map((r) => carried.cfi[r]).join(','),
+  ].join('|');
+  return JSON.stringify([ins.sampleLength, ins.loopOffset, ins.loopLength, ins.slots, deps, imports, carriedIn]);
+}
+
+function renderOne(patch: Patch, idx: number, ins: Instrument, carried: Carried,
+  results: ReadonlyArray<RenderResult | null>): RenderResult {
+  const total = Math.max(0, ins.sampleLength);
   const sample = new Int16Array(total);
   const slotTaps = ins.slots.map(() => new Int16Array(total));
   const state = newOpState();
-  // adsr op needs sampleLength to compute its sustain-segment threshold;
-  // we expose the raw value (not the inclusive-loop adjusted `total`) per
-  // refrender.c case 23 which uses `ins->sampleLength`.
   state.sampleLength = ins.sampleLength;
   state.importedSamples = patch.importedSamples;
+  // Carried state lives in the shared arrays / scalars for the duration of the
+  // instrument; the caller copies them back out.
+  state.noise_x1 = carried.noise[0];
+  state.noise_x2 = carried.noise[1];
+  state.noise_x3 = carried.noise[2];
+  state.dly_cyc_i = carried.dci;
+  state.cmb_flt_n_i = carried.cfi;
 
-  // Pre-render source instruments referenced by clone (op 17) or chordgen
-  // (op 18). Mirrors refrender.c lines 317-330: render source-before-clone
-  // with depth-first cycle detection through `_resolving`. We cache the
-  // 8-bit Amiga-truncated sample bytes (`v1 >> 8`) plus the post-render
-  // two-zero patch on bytes 0/1 — that's what BaseAdr[src] points at.
-  //
-  // CRUCIAL: pass _persistent down so noise + cmb/dly indices carry over
-  // exactly like refrender's process-static state.
   for (const s of ins.slots) {
-    if (s.outVar === 0) continue;
     if (s.fn !== 17 && s.fn !== 18) continue;
     const src = s.gain;
-    if (src < 0 || src >= patch.instruments.length) continue;
-    if (src === instrIdx) continue;     // refrender skips self-clone
-    let bytes = _persistent.cloneCache.get(src);
-    if (!bytes) {
-      const srcResult = renderInstrument(patch, src, _resolving, _persistent);
-      // renderInstrument returns the post-truncation, post-loopgen bytes
-      // directly. We just re-zero bytes [0,1] defensively (also done inside).
-      bytes = srcResult.bytes;
-      _persistent.cloneCache.set(src, bytes);
-    }
-    state.cloneBuffers.set(src, bytes);
+    if (state.cloneBuffers.has(src)) continue;
+    const prev = src >= 0 && src < idx ? results[src] : null;
+    state.cloneBuffers.set(src, prev ? prev.bytes
+      : new Int8Array(Math.max(0, patch.instruments[src]?.sampleLength ?? 0)));
   }
 
-  // Adopt the persistent statics into this render's OpState (after source
-  // pre-renders advanced them). Op functions read & write these in place.
-  state.noise_x1 = _persistent.noise_x1;
-  state.noise_x2 = _persistent.noise_x2;
-  state.noise_x3 = _persistent.noise_x3;
-  state.cmb_flt_n_i = _persistent.cmb_flt_n_i;
-  state.dly_cyc_i = _persistent.dly_cyc_i;
-
-  // variables[0] unused; [1..4] are v1..v4. Reset ONCE per instrument
-  // (matches main-binary.c lines 76-82 — see dsp-reference.md §7 #5).
   const variables = new Int16Array(5);
-
-  // Pre-resolve the active slot list once. The inner per-tick loop runs
-  // up to ~60k iterations × N slots, so hoisting the OPS[fn] lookup and
-  // the outVar bounds-check out of the hot path matters. Slots that are
-  // empty / disabled / fn==22 / unimplemented are dropped entirely.
-  // Use parallel arrays (not array-of-objects) so the JIT can keep them
-  // in monomorphic shapes for the hot loop.
-  const numSlots = ins.slots.length;
-  const aFns: Array<import('./types').OpFn> = [];
-  const aSlots: Array<import('../patch/types').Slot> = [];
+  const aFns: OpFn[] = [];
+  const aSlots: Instrument['slots'] = [];
   const aJ: number[] = [];
-  const aOutVar: number[] = [];
+  const aOut: number[] = [];
   const aTap: Int16Array[] = [];
-  for (let j = 0; j < numSlots; j++) {
+  for (let j = 0; j < ins.slots.length && j < 16; j++) {
     const s = ins.slots[j]!;
-    if (s.outVar === 0 || s.fn === 0 || s.fn === 22) continue;
+    if (s.fn === 0 || s.fn === 22) continue;
     const fn = OPS[s.fn];
     if (!fn) continue;
-    const outVar = (s.outVar > 0 && s.outVar <= 4) ? s.outVar : 0;
     aFns.push(fn);
     aSlots.push(s);
     aJ.push(j);
-    aOutVar.push(outVar);
+    aOut.push(s.outVar >= 0 && s.outVar <= 4 ? s.outVar : 0);
     aTap.push(slotTaps[j]!);
   }
-  const nActive = aFns.length;
-
+  const n = aFns.length;
+  const bytes = new Int8Array(total);
   for (let t = 0; t < total; t++) {
-    for (let k = 0; k < nActive; k++) {
-      const out = aFns[k]!(state, aJ[k]!, variables, aSlots[k]!, t);
-      // toI16: (out << 16) >> 16 — inlined.
-      const clamped = (out << 16) >> 16;
-      const ov = aOutVar[k]!;
-      if (ov !== 0) {
-        variables[ov] = clamped;
-      }
-      aTap[k]![t] = clamped;
+    for (let k = 0; k < n; k++) {
+      const out = (aFns[k]!(state, aJ[k]!, variables, aSlots[k]!, t) << 16) >> 16;
+      variables[aOut[k]!] = out;
+      aTap[k]![t] = out;
     }
-    sample[t] = variables[1]!;
+    const v1 = variables[1]!;
+    sample[t] = v1;
+    bytes[t] = v1 >> 8;
   }
-
-  // Flush noise scalars back to the persistent carrier so subsequent renders
-  // continue the LFSR sequence. (cmb_flt_n_i / dly_cyc_i are shared Int16Arrays
-  // — already updated in place.)
-  _persistent.noise_x1 = state.noise_x1;
-  _persistent.noise_x2 = state.noise_x2;
-  _persistent.noise_x3 = state.noise_x3;
-
-  // Produce the 8-bit Amiga sample bytes that downstream clone/chordgen
-  // ops (and the real hardware) would read. Mirrors main-binary.c lines
-  // 80-89: per-tick `v1>>=8` then `*BaseAdr = v1`, then post-loop
-  // `BaseAdr[0]=BaseAdr[1]=0`, then `if(samplename_flag=='l') loopgen(…)`.
-  const bytes = new Int8Array(sample.length);
-  for (let i = 0; i < sample.length; i++) {
-    bytes[i] = (sample[i]! >> 8) & 0xff;
-  }
-  if (bytes.length >= 1) bytes[0] = 0;
-  if (bytes.length >= 2) bytes[1] = 0;
-  // Op 22 — runs IFF slot[15].fn === 22 (Form1.cs line 1471, 4828).
-  if (shouldRunLoopGen(ins.slots)) {
-    applyLoopGen(bytes, ins.loopOffset, ins.loopLength);
-  }
-
-  _resolving.delete(instrIdx);
+  carried.noise[0] = state.noise_x1;
+  carried.noise[1] = state.noise_x2;
+  carried.noise[2] = state.noise_x3;
+  if (shouldRunLoopGen(ins.slots)) applyLoopGen(bytes, ins.loopOffset, ins.loopLength);
   return { sample, slotTaps, bytes };
+}
+
+/**
+ * Render instruments 0..upTo in order, exactly like V1.5 `Renderer.RenderAll`.
+ * Empty instruments (sampleLength <= 0) yield `null`.
+ */
+export function renderPatch(patch: Patch, upTo = 30, cache: RenderCache = createRenderCache()): (RenderResult | null)[] {
+  const carried = seedCarried();
+  const results: (RenderResult | null)[] = [];
+  const last = Math.min(upTo, patch.instruments.length - 1, 30);
+  for (let i = 0; i <= last; i++) {
+    const ins = patch.instruments[i];
+    if (!ins || ins.sampleLength <= 0) { results.push(null); cache.entries.delete(i); continue; }
+    const touch = touchOf(ins);
+    const key = cacheKey(patch, i, ins, touch, carried, results);
+    const hit = cache.entries.get(i);
+    if (hit && hit.key === key) {
+      if (hit.outNoise) carried.noise = [...hit.outNoise];
+      touch.dci.forEach((r, k) => { carried.dci[r] = hit.outDci[k]!; });
+      touch.cfi.forEach((r, k) => { carried.cfi[r] = hit.outCfi[k]!; });
+      results.push(hit.result);
+      continue;
+    }
+    const result = renderOne(patch, i, ins, carried, results);
+    cache.entries.set(i, {
+      key, result,
+      outNoise: touch.noise ? [...carried.noise] : null,
+      outDci: touch.dci.map((r) => carried.dci[r]!),
+      outCfi: touch.cfi.map((r) => carried.cfi[r]!),
+    });
+    results.push(result);
+  }
+  return results;
+}
+
+const EMPTY: RenderResult = { sample: new Int16Array(0), slotTaps: [], bytes: new Int8Array(0) };
+
+/** One instrument's render within the V1.5 whole-patch pass (0..idx). */
+export function renderInstrument(patch: Patch, idx: number, cache?: RenderCache): RenderResult {
+  if (!patch.instruments[idx]) throw new RangeError(`instrument ${idx} does not exist`);
+  return renderPatch(patch, idx, cache)[idx] ?? EMPTY;
 }

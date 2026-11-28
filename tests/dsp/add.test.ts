@@ -4,9 +4,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makePatch, runBoth, fp } from './_dsp_helpers';
+import { makePatch, runBoth, fp, oracleReady } from './_dsp_helpers';
 
-describe('op add (code 9)', () => {
+describe.skipIf(!oracleReady())('op add (code 9)', () => {
   it.each([
     { name: 'small offset',         freqVal: 1024,  sawGain: 127, val2Value: 1000  },
     { name: 'negative offset',      freqVal: 512,   sawGain: 64,  val2Value: -8000 },

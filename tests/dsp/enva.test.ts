@@ -6,9 +6,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makePatch, runBoth, fp } from './_dsp_helpers';
+import { makePatch, runBoth, fp, oracleReady } from './_dsp_helpers';
 
-describe('op enva (code 7)', () => {
+describe.skipIf(!oracleReady())('op enva (code 7)', () => {
   it.each([
     { name: 'attack=0  gain=127', attack: 0,   envGain: 127 },
     { name: 'attack=5  gain=100', attack: 5,   envGain: 100 },

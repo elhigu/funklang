@@ -2,9 +2,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makePatch, runBoth, fp } from './_dsp_helpers';
+import { makePatch, runBoth, fp, oracleReady } from './_dsp_helpers';
 
-describe('op osc_pulse (code 5)', () => {
+describe.skipIf(!oracleReady())('op osc_pulse (code 5)', () => {
   it.each([
     { name: 'freq 1024 gain 64 duty 63',  freqVal: 1024, gainVal: 64,  widthVal: 63 },
     { name: 'freq 256 gain 127 duty 32',  freqVal: 256,  gainVal: 127, widthVal: 32 },

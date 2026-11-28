@@ -4,9 +4,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makePatch, runBoth, fp } from './_dsp_helpers';
+import { makePatch, runBoth, fp, oracleReady } from './_dsp_helpers';
 
-describe('op ctrl (code 14)', () => {
+describe.skipIf(!oracleReady())('op ctrl (code 14)', () => {
   it.each([
     { name: 'low-freq sweep', freqVal: 64,    sawGain: 127 },
     { name: 'mid-freq',       freqVal: 1024,  sawGain: 200 },

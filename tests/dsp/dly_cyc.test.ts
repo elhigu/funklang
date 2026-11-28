@@ -4,9 +4,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makePatch, runBoth, fp } from './_dsp_helpers';
+import { makePatch, runBoth, fp, oracleReady } from './_dsp_helpers';
 
-describe('op dly_cyc (code 11)', () => {
+describe.skipIf(!oracleReady())('op dly_cyc (code 11)', () => {
   it.each([
     { name: 'short delay=64   gain=127',
       freqVal: 1024, sawGain: 127, delay: 64,   dlyGain: 127 },

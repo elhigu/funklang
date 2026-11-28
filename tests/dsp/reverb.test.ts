@@ -4,9 +4,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makePatch, runBoth, fp } from './_dsp_helpers';
+import { makePatch, runBoth, fp, oracleReady } from './_dsp_helpers';
 
-describe('op reverb (code 13)', () => {
+describe.skipIf(!oracleReady())('op reverb (code 13)', () => {
   it.each([
     { name: 'fb=64  gain=127',
       freqVal: 1024, sawGain: 100, feedback: 64,  rvbGain: 127 },

@@ -28,12 +28,12 @@
 //     clamp converts to short.
 
 import type { OpFn } from '../types';
-import { pickByte, clampI16, vol, toI16 } from './_helpers';
+import { pickByte, clampI16, vol, toI16, inVar } from './_helpers';
+import { REVERB_DELAYS, reverbBase } from '../state';
 
-const REVERB_DELAYS = [557, 593, 641, 677, 709, 743, 787, 809] as const;
 
-export const op_reverb: OpFn = (state, _slotIdx, vars, slot, _t) => {
-  const val = (slot.val1 > 0 && slot.val1 <= 4) ? vars[slot.val1]! : 0;
+export const op_reverb: OpFn = (state, slotIdx, vars, slot, _t) => {
+  const val = inVar(vars, slot.val1);
   const feedback = (slot.val2 > 0 && slot.val2 <= 4)
     ? (vars[slot.val2]! & 0xff)
     : (slot.val2Value & 0xff);
@@ -41,7 +41,7 @@ export const op_reverb: OpFn = (state, _slotIdx, vars, slot, _t) => {
 
   let buf = 0;
   for (let k = 0; k < 8; k++) {
-    const inst = 16 + k;
+    const inst = reverbBase(slotIdx) + k;
     // Prime delays 557..809; all under the 2047 cap.
     const delay = REVERB_DELAYS[k]!;
     const rowBase = inst * 2048;

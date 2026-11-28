@@ -6,10 +6,10 @@
 //   gain = pick_byte (slot.gain, slot.gainVal,   vars)
 
 import type { OpFn } from '../types';
-import { pickShort, pickByte, vol } from './_helpers';
+import { inVar, pickByte, vol } from './_helpers';
 
 export const op_vol: OpFn = (_state, _slotIdx, vars, slot, _t) => {
-  const val = pickShort(slot.val1, slot.val1Value, vars);
+  const val = inVar(vars, slot.val1);
   const gain = pickByte(slot.gain, slot.gainVal, vars);
   return vol(val, gain);
 };

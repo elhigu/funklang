@@ -67,6 +67,9 @@ export const v15CoreDll = (): string =>
 export const aklang2asmV123Exe = (): string =>
   env('AKLANG2ASM_V123_EXE') ?? join(v15Dir(), 'exe_creator', 'aklang2asm.exe');
 
+/** Generated V1.5 verification patches (outside the repo; see gen-verification-patches --set v15). */
+export const v15VerificationDir = (): string => join(groundtruthScratch(), 'v15-verification');
+
 export const hasV15Core = (): boolean => existsSync(v15CoreDll());
 
 /** A .NET 8 SDK `dotnet`: $DOTNET, else PATH, else the newest nix-store dotnet-sdk-wrapped-8*. */

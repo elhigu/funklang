@@ -16,10 +16,10 @@
 //     [-128, 127]; ours is always [0, 127] so identical.
 
 import type { OpFn } from '../types';
-import { toI16 } from './_helpers';
+import { toI16, inVar } from './_helpers';
 
 export const op_ctrl: OpFn = (_state, _slotIdx, vars, slot, _t) => {
-  const val = (slot.val1 > 0 && slot.val1 <= 4) ? vars[slot.val1]! : 0;
+  const val = inVar(vars, slot.val1);
   const byteVal = (val >> 9) + 64;
   // Truncate to int8, then sign-extend to short.
   const i8 = (byteVal << 24) >> 24;

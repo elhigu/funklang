@@ -27,13 +27,14 @@
 //     assignment to `out` in refrender. We mirror via toI16.
 
 import type { OpFn } from '../types';
-import { clampI16, toI16 } from './_helpers';
+import { clampI16, toI16, inVar } from './_helpers';
 
 export const op_onepole_flt: OpFn = (state, slotIdx, vars, slot, _t) => {
-  const val = (slot.val1 > 0 && slot.val1 <= 4) ? vars[slot.val1]! : 0;
+  const val = inVar(vars, slot.val1);
   // cutoff: pick_short → BYTE (signed int8).
   const rawCut = (slot.freq > 0 && slot.freq <= 4) ? vars[slot.freq]! : slot.freqVal;
-  const cutoff = (toI16(rawCut) << 24) >> 24;        // BYTE
+  // V1.5 Dsp.onepole_flt: cutoff is an unsigned `byte` (0..255).
+  const cutoff = rawCut & 0xff;
   // mode: raw slot.gain as BYTE (signed int8).
   const mode = (slot.gain << 24) >> 24;
 
@@ -41,14 +42,14 @@ export const op_onepole_flt: OpFn = (state, slotIdx, vars, slot, _t) => {
   let pole = state.filterBuffer[base + 3]!;
 
   // mulsw truncates each arg to int16; (pole>>7) and (val>>7) are int.
-  const a = Math.imul(toI16(pole >> 7), toI16(cutoff));
-  const b = Math.imul(toI16(val  >> 7), toI16(cutoff));
+  const a = Math.imul(pole >> 7, cutoff);
+  const b = Math.imul(val >> 7, cutoff);
   pole = clampI16(pole - a + b);
   state.filterBuffer[base + 3] = pole;
 
   switch (mode) {
     case 0: return pole;
-    case 1: return toI16(val - pole);
+    case 1: return clampI16(val - pole); // V1.5: clamp(val - pole)
     default: return 0;
   }
 };

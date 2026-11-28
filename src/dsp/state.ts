@@ -7,6 +7,24 @@
 import type { OpState } from './types';
 import { N_SLOTS_MAX } from '../patch/types';
 
+/** Comb rows: 16 per-slot cmb_flt_n rows + reverb banks (V1.5 `buffern[144]`). */
+export const N_CMB_ROWS = 144;
+/** dly_cyc lines, one per slot (V1.5 `buffercyc[16]`). */
+export const N_DLY_ROWS = 16;
+
+/** Reverb delays of its 8 parallel comb filters. */
+export const REVERB_DELAYS = [557, 593, 641, 677, 709, 743, 787, 809] as const;
+
+/** First comb row of the reverb in slot `j`. */
+export const reverbBase = (_j: number): number => 16;
+
+/** Comb rows (cfi entries) an op in slot `j` writes: cmb_flt_n → [j], reverb → its 8-row bank. */
+export function cmbRowsFor(fn: number, j: number): number[] {
+  if (fn === 12) return [j];
+  if (fn === 13) { const b = reverbBase(j); return [b, b + 1, b + 2, b + 3, b + 4, b + 5, b + 6, b + 7]; }
+  return [];
+}
+
 export function newOpState(): OpState {
   return {
     counter_saw: new Int16Array(N_SLOTS_MAX),
@@ -25,14 +43,14 @@ export function newOpState(): OpState {
     ADSR_SustainCounter: new Int32Array(N_SLOTS_MAX),
     // filterBuffer: 4 shorts per slot (lpf, hpf, bpf, pole) — zeroed by clr_buf.
     filterBuffer: new Int16Array(N_SLOTS_MAX * 4),
-    // delay lines for dly_cyc / cmb_flt_n / reverb (24 channels × 2048).
-    // C uses static `short buffern[24][2048]` zeroed in clr_buf per-instrument.
-    buffern: new Int16Array(24 * 2048),
-    // cmb_flt_n: function-local static `i[24]`. refrender invokes once per
-    // process so these start at 0; mirror that with a fresh array per render.
-    cmb_flt_n_i: new Int16Array(24),
-    // dly_cyc: function-local static `i[16]`. Separate static from cmb_flt_n.
-    dly_cyc_i: new Int16Array(N_SLOTS_MAX),
+    // comb rows for cmb_flt_n / reverb (V1.5 `buffern[144, 2048]`) and the
+    // separate dly_cyc lines (`buffercyc[16, 2048]`); both cleared per instrument.
+    buffern: new Int16Array(N_CMB_ROWS * 2048),
+    buffercyc: new Int16Array(N_DLY_ROWS * 2048),
+    // Write positions `cfi[144]` / `dci[16]` — NOT reset per instrument in V1.5;
+    // the engine swaps in the arrays it carries across the whole-patch pass.
+    cmb_flt_n_i: new Int16Array(N_CMB_ROWS),
+    dly_cyc_i: new Int16Array(N_DLY_ROWS),
     // Engine fills this in per render so adsr can compute sustainTicks.
     sampleLength: 0,
     // Engine populates BEFORE per-tick loop with pre-rendered source bytes

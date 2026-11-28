@@ -6,7 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makeMultiPatch, runBoth, fp } from './_dsp_helpers';
+import { makeMultiPatch, runBothBytes, fp, oracleReady } from './_dsp_helpers';
 
 function srcInstrument() {
   // Source instrument: a saw, sampleLength chosen large enough that
@@ -15,7 +15,7 @@ function srcInstrument() {
   return { sampleLength: 4096, slots: [saw] };
 }
 
-describe('op chordgen (code 18)', () => {
+describe.skipIf(!oracleReady())('op chordgen (code 18)', () => {
   it.each([
     { name: 'single note n1=1 shift=0',
       n1: 1,  n2: 0, n3: 0, shift: 0 },
@@ -40,7 +40,7 @@ describe('op chordgen (code 18)', () => {
       srcInstrument(),
       { sampleLength: 1024, slots: [chord] },
     );
-    const { c, js } = runBoth(p, 1);
+    const { c, js } = runBothBytes(p, 1);
     expect(fp(js)).toEqual(fp(c));
   });
 });

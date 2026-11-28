@@ -6,7 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makeMultiPatch, runBoth, fp } from './_dsp_helpers';
+import { makeMultiPatch, runBothBytes, fp, oracleReady } from './_dsp_helpers';
 
 function srcInstrument() {
   // A saw whose output bytes (8-bit) will be sampled by clone.
@@ -14,7 +14,7 @@ function srcInstrument() {
   return { sampleLength: 4096, slots: [saw] };
 }
 
-describe('op clone (code 17)', () => {
+describe.skipIf(!oracleReady())('op clone (code 17)', () => {
   it.each([
     { name: 'forward transpose=0  offset=0',
       transpose: 0,      offset: 0,    reverse: 0 },
@@ -38,7 +38,7 @@ describe('op clone (code 17)', () => {
       srcInstrument(),
       { sampleLength: 1024, slots: [clone] },
     );
-    const { c, js } = runBoth(p, 1);
+    const { c, js } = runBothBytes(p, 1);
     expect(fp(js)).toEqual(fp(c));
   });
 });
