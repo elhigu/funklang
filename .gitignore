@@ -9,6 +9,9 @@ deploy/
 
 # patches/instruments — project rule: no .akp / .aki / .bin in git
 *.akp
+# …except the AmigaKlang example patches shipped with the site (bundled with
+# the authors' permission; see public/examples/patches/README.md)
+!public/examples/patches/*.akp
 *.aki
 *.bin
 
