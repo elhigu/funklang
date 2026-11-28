@@ -3,10 +3,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseAkp, serializeAkp } from '../../src/fileio/akp';
 import { AKP_MAGIC, N_INSTRUMENTS, N_IMPORTS } from '../../src/patch/types';
+import { corpusDir, loctroFixture, hasCorpus, hasLoctro } from '../../tools/external-paths';
 
-const ROOT = new URL('../../..', import.meta.url).pathname;
-const LOCTRO5 = join(ROOT, 'loctro5 3 chippisamplea.akp');
-const PATCHES_DIR = join(ROOT, 'patches');
+const LOCTRO5 = loctroFixture();
+const PATCHES_DIR = corpusDir();
 
 function diff(a: Uint8Array, b: Uint8Array): string {
   if (a.length !== b.length) {
@@ -31,6 +31,18 @@ function diff(a: Uint8Array, b: Uint8Array): string {
 }
 
 describe('parseAkp / serializeAkp', () => {
+  it('rejects wrong magic', () => {
+    const bytes = new Uint8Array(8);
+    // magic = 0
+    expect(() => parseAkp(bytes)).toThrow(/magic/i);
+  });
+
+  it(`AKP_MAGIC sanity: ${AKP_MAGIC.toString(16)}`, () => {
+    expect(AKP_MAGIC).toBe(0x02ceda9f);
+  });
+});
+
+describe.skipIf(!hasLoctro())('parseAkp / serializeAkp · loctro5 fixture', () => {
   it('parses the loctro5 fixture', () => {
     const bytes = new Uint8Array(readFileSync(LOCTRO5));
     const patch = parseAkp(bytes);
@@ -46,15 +58,13 @@ describe('parseAkp / serializeAkp', () => {
     const d = diff(out, bytes);
     if (d !== 'identical') throw new Error(d);
   });
+});
 
-  it('rejects wrong magic', () => {
-    const bytes = new Uint8Array(8);
-    // magic = 0
-    expect(() => parseAkp(bytes)).toThrow(/magic/i);
-  });
-
-  // Generate one test per .akp in patches/
-  const patchFiles = readdirSync(PATCHES_DIR).filter((f) => f.toLowerCase().endsWith('.akp'));
+describe.skipIf(!hasCorpus())('parseAkp / serializeAkp · patch corpus', () => {
+  // Generate one test per .akp in the corpus.
+  const patchFiles = hasCorpus()
+    ? readdirSync(PATCHES_DIR).filter((f) => f.toLowerCase().endsWith('.akp'))
+    : [];
   for (const f of patchFiles) {
     it(`round-trips ${f} byte-for-byte`, () => {
       const path = join(PATCHES_DIR, f);
@@ -65,8 +75,4 @@ describe('parseAkp / serializeAkp', () => {
       if (d !== 'identical') throw new Error(d);
     });
   }
-
-  it(`AKP_MAGIC sanity: ${AKP_MAGIC.toString(16)}`, () => {
-    expect(AKP_MAGIC).toBe(0x02ceda9f);
-  });
 });

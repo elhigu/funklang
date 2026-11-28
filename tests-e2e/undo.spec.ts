@@ -1,12 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { loctroFixture, hasLoctro } from '../tools/external-paths';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-const FIXTURE = resolve(__dirname, '../../loctro5 3 chippisamplea.akp');
+const FIXTURE = loctroFixture();
 
 test('Ctrl+Z reverts a knob mutation; Ctrl+Shift+Z redoes', async ({ page }) => {
+  test.skip(!hasLoctro(), 'loctro5 fixture unavailable — set AKLANG_LOCTRO_FIXTURE');
   await page.goto('/');
   await page.setInputFiles('#hidden-file-input', FIXTURE);
   await expect(page.locator('#file-name')).toHaveText('loctro5 3 chippisamplea.akp');

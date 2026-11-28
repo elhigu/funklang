@@ -90,8 +90,8 @@ static short  filterBuffer  [32 * 4];
  * slots and 16..23 inside reverb. */
 static short  buffern       [24][2048];
 
-/* -------- synthnodes.h -------- */
-#include "../../../exe_creator/synthnodes.h"
+/* -------- synthnodes.h (from exe_creator; see Makefile -I path) -------- */
+#include "synthnodes.h"
 
 /* ---------------------------------------------------------------------
  *  Parsed-patch data structures

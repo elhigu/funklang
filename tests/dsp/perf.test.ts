@@ -1,15 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { resolve, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { parseAkp } from '../../src/fileio/akp';
 import { renderInstrument } from '../../src/dsp/engine';
+import { corpusDir, hasCorpus } from '../../tools/external-paths';
 
-const ROOT = resolve(fileURLToPath(import.meta.url), '../../../..');
-
-describe('DSP performance', () => {
+describe.skipIf(!hasCorpus())('DSP performance', () => {
   it('renders the largest patch instrument in under 50ms', () => {
-    const path = join(ROOT, 'patches', 'Tecon - disco transmission.akp');
+    const path = join(corpusDir(), 'Tecon - disco transmission.akp');
     const p = parseAkp(new Uint8Array(readFileSync(path)));
     const largest = p.instruments
       .map((ins, i) => ({ i, work: ins.slots.length * ins.sampleLength }))

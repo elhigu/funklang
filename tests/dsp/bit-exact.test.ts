@@ -1,22 +1,26 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import { parseAkp } from '../../src/fileio/akp';
 import { renderInstrument } from '../../src/dsp/engine';
-import { refrender } from '../_helpers/refrender';
+import { refrender, hasRefrender } from '../_helpers/refrender';
+import { corpusDir, loctroFixture, hasCorpus, hasLoctro } from '../../tools/external-paths';
 
-const ROOT = resolve(fileURLToPath(import.meta.url), '../../../..');
 const sha = (b: ArrayBufferView) =>
   createHash('sha256').update(Buffer.from(b.buffer, b.byteOffset, b.byteLength)).digest('hex');
 
-const fixtures: string[] = [];
-const patchDir = join(ROOT, 'patches');
-for (const f of readdirSync(patchDir)) if (f.endsWith('.akp')) fixtures.push(join(patchDir, f));
-fixtures.push(join(ROOT, 'loctro5 3 chippisamplea.akp'));
+// Needs both the external patch corpus and the built C reference renderer.
+const enabled = hasRefrender() && hasCorpus();
 
-describe('bit-exact: every patch × every non-empty instrument matches C', () => {
+const fixtures: string[] = [];
+if (enabled) {
+  const patchDir = corpusDir();
+  for (const f of readdirSync(patchDir)) if (f.endsWith('.akp')) fixtures.push(join(patchDir, f));
+  if (hasLoctro()) fixtures.push(loctroFixture());
+}
+
+describe.skipIf(!enabled)('bit-exact: every patch × every non-empty instrument matches C', () => {
   for (const path of fixtures) {
     const name = path.split('/').pop()!;
     const patch = parseAkp(new Uint8Array(readFileSync(path)));
