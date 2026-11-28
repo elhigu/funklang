@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > *before* publishing (`./deploy.sh`). `deploy.sh` refuses to publish if the current
 > `package.json` version has no matching `## [x.y.z]` heading in this file.
 
-## [Unreleased]
+## [1.3.0] — 2026-11-29
 
 ### Fixed
 - **LOAD EXAMPLE works again.** AmigaKlang's GitHub repository (where the examples
