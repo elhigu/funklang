@@ -11,12 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- **`.mod` export.** The EXPORT panel can now download an empty ProTracker
-  module with every instrument's rendered 8-bit sample baked into the matching
-  sample slot (name, length, volume, loop) — so the synthesized samples drop
-  straight into a tracker. (`src/codegen/mod.ts`)
-
 ### Changed
 - **funklang now mirrors AmigaKlang V1.5** (October 2026) and its generator
   **Aklang2Asm 1.23**. The audio is bit-exact with the V1.5 renderer and the
@@ -50,6 +44,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gcc-built "Export Amiga Binary"; funklang follows upstream. The EXPORT panel
   now offers the `.asm`, the exact `.bin` and the `.mod`. (The code lives on in
   the `feature/c-export` branch.)
+
+## [1.3.0] — 2026-11-29
+
+### Fixed
+- **LOAD EXAMPLE works again.** AmigaKlang's GitHub repository (where the examples
+  were fetched from) is gone, so every click showed "Couldn't reach GitHub". The 17
+  example patches now ship with funklang (with their authors' permission) and load
+  from the site itself; the dead "AmigaKlang on GitHub" link is removed and the
+  example authors are credited in ABOUT.
+
+### Added
+- **`.mod` export.** The EXPORT panel can now download an empty ProTracker
+  module with every instrument's rendered 8-bit sample baked into the matching
+  sample slot (name, length, volume, loop) — so the synthesized samples drop
+  straight into a tracker. (`src/codegen/mod.ts`)
 
 ## [1.2.1] — 2026-06-11
 

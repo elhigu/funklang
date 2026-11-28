@@ -58,13 +58,13 @@ function bodyHtml(): string {
           <li><strong>Aklang2Asm</strong> — <strong>Dan / Lemon</strong>: the patch→m68k-asm generator (V1.23) reproduced byte-for-byte.</li>
           <li><strong>Shrinkler</strong> — <strong>Blueberry</strong>: the executable cruncher (the “shrinkled” size).</li>
           <li><strong>vasm</strong> — <strong>Volker Barthelmann &amp; Frank Wille</strong>: the m68k assembler, compiled here to WebAssembly unmodified.</li>
+          <li><strong>Example patches</strong> (LOAD EXAMPLE) — AmigaKlang's examples by Virgill, JosSs, Juice, Nah-Kolor (Magnar &amp; Curt Cool), Tecon, Teo, Virgill &amp; Assassin and Virgill &amp; Maze, bundled with permission.</li>
         </ul>
 
         <h3>Links</h3>
         <ul class="about-links">
           <li><a href="https://funklang.mkael.net" target="_blank" rel="noopener">Live app — funklang.mkael.net</a></li>
           <li><a href="https://www.pouet.net/prod.php?which=85351" target="_blank" rel="noopener">AmigaKlang Pouët</a></li>
-          <li><a href="https://github.com/virgill1974/AmigaKlang" target="_blank" rel="noopener">AmigaKlang on GitHub</a></li>
           <li><a href="https://github.com/elhigu/funklang" target="_blank" rel="noopener">funklang source and issue tracker on GitHub</a></li>
         </ul>
         <p class="about-by">Reimplementation by <strong>Mikael Lepistö</strong> (elhigu / funktion).

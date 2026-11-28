@@ -16,10 +16,10 @@ export function helpOverlayHtml(): string {
           </div>
           <div class="help-body">
             <div class="help-intro">
-              <p>New here? <strong>LOAD&nbsp;EXAMPLE</strong> pulls a patch straight into the
-              editor from
-              <a href="https://github.com/virgill1974/AmigaKlang/tree/main/examples/patches" target="_blank" rel="noopener">AmigaKlang's example patches</a>
-              (or download a <code>.akp</code> and use <strong>OPEN&nbsp;PATCH</strong>). Build
+              <p>New here? <strong>LOAD&nbsp;EXAMPLE</strong> pulls one of AmigaKlang's example
+              patches straight into the editor (they ship with funklang, by kind permission of
+              their authors — see ABOUT), or use <strong>OPEN&nbsp;PATCH</strong> for your own
+              <code>.akp</code>. Build
               sound from synthetic operators; samples already in a loaded <code>.akp</code>
               play and export too — importing <em>new</em> ones (wav/raw/mic) just isn't in
               the editor yet.</p>

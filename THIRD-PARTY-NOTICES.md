@@ -57,6 +57,15 @@ If you spot an attribution error or want a usage clarified, please open an issue
 
 ---
 
+### AmigaKlang example patches
+
+- **What:** the 17 example `.akp` patches from AmigaKlang's `examples/patches/`, in
+  `public/examples/patches/`, served for the editor's LOAD EXAMPLE.
+- **Authors:** Jochen "Virgill" Feldkötter, JosSs, Juice, Nah-Kolor (Magnar & Curt Cool),
+  Tecon, Teo, Virgill & Assassin, Virgill & Maze — each patch's author is in its file name.
+- **Terms:** bundled with the permission of Virgill (AmigaKlang); the patches remain
+  their authors' work and are not covered by funklang's MIT license.
+
 ## Reimplemented / derived work (no third-party code or binaries redistributed)
 
 funklang reimplements the following closed-source tools. Their **binaries and source

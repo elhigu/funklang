@@ -1,37 +1,34 @@
 // src/ui/example-loader.ts
 //
-// The help modal's "LOAD EXAMPLE" control. The app ships no example patches
-// (they're deliberately not in the repo); instead this fetches AmigaKlang's
-// examples/patches folder — the same one the intro paragraph links to —
-// live from GitHub, lists the .akp files, and on click pulls the chosen
-// patch's bytes and hands them to the editor's normal adopt path.
-//
-// Both endpoints are CORS-enabled (Access-Control-Allow-Origin: *), so the
-// browser fetches them directly with no proxy. The contents API is rate-limited
-// (60/hr per IP unauthenticated), so the listing is cached for the session and
-// only refetched after a failed attempt.
+// The help modal's "LOAD EXAMPLE" control. AmigaKlang's example patches ship
+// with funklang (public/examples/patches, bundled with the authors' permission —
+// the upstream GitHub repo is gone), so this reads the bundled index.json, lists
+// the patches, and on click fetches the chosen .akp from the site itself and
+// hands its bytes to the editor's normal adopt path. The listing is cached for
+// the session and only refetched after a failed attempt.
 import type { StatusBar } from './status-bar';
 
-const CONTENTS_API =
-  'https://api.github.com/repos/virgill1974/AmigaKlang/contents/examples/patches';
+/** The bundled examples folder (public/examples/patches), relative to the page. */
+const EXAMPLES_DIR = 'examples/patches/';
 
 interface ExampleEntry { name: string; url: string }
-
-/** One row as returned by the GitHub contents API (the fields we use). */
-interface ContentsItem { name: string; type: string; download_url: string | null }
 
 export interface ExampleLoaderOpts {
   /** Hand the fetched patch (full filename incl. `.akp`, raw bytes) to the editor. */
   onLoad: (name: string, bytes: Uint8Array) => void;
   /** Called after a successful load — e.g. close the help modal. */
   onAfterLoad?: () => void;
-  /** Footer activity light; a remote byte fetch registers here as "LOADING". */
+  /** Footer activity light; a byte fetch registers here as "LOADING". */
   status?: StatusBar;
   /** Injectable fetch (tests pass a mock); defaults to the global. */
   fetchImpl?: typeof fetch;
 }
 
 const stripAkp = (name: string): string => name.replace(/\.akp$/i, '');
+
+/** Path-encode a file name: spaces etc. via encodeURI, plus `#` / `?`; `&`, `!`,
+ *  `(`, `)` stay literal — some static servers (e.g. Vite's) don't decode `%26`. */
+const pathPart = (name: string): string => encodeURI(name).replace(/#/g, '%23').replace(/\?/g, '%3F');
 
 export function wireExampleLoader(root: HTMLElement, opts: ExampleLoaderOpts): void {
   const btn = root.querySelector('#load-example-btn') as HTMLButtonElement | null;
@@ -57,7 +54,7 @@ export function wireExampleLoader(root: HTMLElement, opts: ExampleLoaderOpts): v
       row.className = 'example-row';
       row.type = 'button';
       row.textContent = stripAkp(e.name);
-      row.title = `Load ${e.name} from AmigaKlang`;
+      row.title = `Load the AmigaKlang example ${e.name}`;
       row.addEventListener('click', () => { void loadEntry(e, row); });
       list.appendChild(row);
     }
@@ -68,18 +65,18 @@ export function wireExampleLoader(root: HTMLElement, opts: ExampleLoaderOpts): v
     loading = true;
     renderMessage('example-empty', 'loading…');
     try {
-      const res = await doFetch(CONTENTS_API);
+      const res = await doFetch(`${EXAMPLES_DIR}index.json`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const items = (await res.json()) as ContentsItem[];
-      entries = items
-        .filter((i) => i.type === 'file' && /\.akp$/i.test(i.name) && i.download_url)
-        .map((i) => ({ name: i.name, url: i.download_url as string }));
+      const names = (await res.json()) as string[];
+      entries = names
+        .filter((n) => /\.akp$/i.test(n))
+        .map((n) => ({ name: n, url: EXAMPLES_DIR + pathPart(n) }));
       renderRows(entries);
     } catch {
       entries = null;   // leave uncached so the next open retries
       renderMessage(
         'example-error',
-        'Couldn’t reach GitHub (offline or rate-limited). Click LOAD&nbsp;EXAMPLE to retry, or use the link above.',
+        'Couldn’t load the example list (connection problem?). Click LOAD&nbsp;EXAMPLE to retry.',
       );
     } finally {
       loading = false;
