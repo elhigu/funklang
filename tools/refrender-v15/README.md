@@ -8,6 +8,7 @@ A tiny .NET 8 console app that loads a patch into the **real** V1.5
 | `render` | `Renderer.RenderAll` 8-bit samples: 31 × (int32 LE length, bytes) |
 | `wide` | `Renderer.RenderWide` 16-bit samples: 31 × (int32 LE length, int16 LE…) |
 | `script` | `ExeCreator.BuildScript` — the `script.txt` aklang2asm consumes |
+| `save` | `PatchFile.SavePatch` after loading — the `.akp` bytes V1.5 writes |
 
 The DLL is extracted from the V1.5 single-file `AmigaKlang.exe` bundle and is
 **never committed**. Its location comes from `tools/external-paths.ts`

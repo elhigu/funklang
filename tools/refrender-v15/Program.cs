@@ -2,6 +2,7 @@
 //   render : 31 x (int32 LE length, length bytes)      — Renderer.RenderAll 8-bit samples
 //   wide   : 31 x (int32 LE length, length int16 LE)   — Renderer.RenderWide 16-bit samples
 //   script : ExeCreator.BuildScript text (the script.txt fed to aklang2asm)
+//   save   : the .akp bytes V1.5 writes after loading the patch (PatchFile.SavePatch)
 using System;
 using System.IO;
 using System.Text;
@@ -13,7 +14,7 @@ internal static class Program
     {
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("usage: RefRenderV15 render|wide|script <patch.akp>");
+            Console.Error.WriteLine("usage: RefRenderV15 render|wide|script|save <patch.akp>");
             return 2;
         }
         var patch = new Patch();
@@ -49,6 +50,13 @@ internal static class Program
             {
                 string s = new ExeCreator(patch, Path.GetTempPath()).BuildScript(new Renderer(patch));
                 w.Write(Encoding.UTF8.GetBytes(s));
+                break;
+            }
+            case "save":
+            {
+                using var ms = new MemoryStream();
+                PatchFile.SavePatch(ms, patch);
+                w.Write(ms.ToArray());
                 break;
             }
             default:

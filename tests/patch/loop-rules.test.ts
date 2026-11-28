@@ -4,28 +4,21 @@ import {
 } from '../../src/patch/loop-rules';
 
 describe('loop-rules', () => {
-  // Exact enumeration the user dictated for the rule.
+  // AmigaKlang V1.5: any even offset from 0 up to sampleLength - 2.
   it.each([
     [2,  [0]],
-    [4,  [2]],
-    [6,  [2, 4]],
-    [8,  [4, 6]],
-    [10, [4, 6, 8]],
-    [12, [6, 8, 10]],
-    [16, [8, 10, 12, 14]],
+    [4,  [0, 2]],
+    [6,  [0, 2, 4]],
+    [8,  [0, 2, 4, 6]],
   ])('validLoopOffsets(SL=%i) = %j', (sl, expected) => {
     expect(validLoopOffsets(sl)).toEqual(expected);
   });
 
   describe('minLoopOffset / maxLoopOffset', () => {
-    it('min is floor(SL/4)*2', () => {
+    it('min is 0', () => {
       expect(minLoopOffset(2)).toBe(0);
-      expect(minLoopOffset(4)).toBe(2);
-      expect(minLoopOffset(6)).toBe(2);
-      expect(minLoopOffset(8)).toBe(4);
-      expect(minLoopOffset(10)).toBe(4);
-      expect(minLoopOffset(100)).toBe(50);
-      expect(minLoopOffset(101)).toBe(50);  // rounds down
+      expect(minLoopOffset(100)).toBe(0);
+      expect(minLoopOffset(8192)).toBe(0);
     });
     it('max is SL - 2 (leaves at least 2 samples in the loop)', () => {
       expect(maxLoopOffset(2)).toBe(0);
@@ -40,17 +33,18 @@ describe('loop-rules', () => {
     });
   });
 
-  describe('clampLoopOffset', () => {
-    it('snaps below-min up to min', () => {
-      expect(clampLoopOffset(10, 0)).toBe(4);
-      expect(clampLoopOffset(10, 3)).toBe(4);
+  describe('clampLoopOffset (V1.5 NormalizeLoop)', () => {
+    it('keeps low offsets', () => {
+      expect(clampLoopOffset(10, 0)).toBe(0);
+      expect(clampLoopOffset(10, 2)).toBe(2);
     });
     it('snaps above-max down to max', () => {
       expect(clampLoopOffset(10, 999)).toBe(8);
     });
-    it('snaps odd values down to nearest even', () => {
-      expect(clampLoopOffset(10, 5)).toBe(4);   // 5 → 4 (still ≥ min)
-      expect(clampLoopOffset(10, 7)).toBe(6);
+    it('rounds odd values UP to the next even', () => {
+      expect(clampLoopOffset(10, 5)).toBe(6);
+      expect(clampLoopOffset(10, 3)).toBe(4);
+      expect(clampLoopOffset(10, 9)).toBe(8); // 10 is past max
     });
     it('keeps valid values as-is', () => {
       expect(clampLoopOffset(10, 6)).toBe(6);

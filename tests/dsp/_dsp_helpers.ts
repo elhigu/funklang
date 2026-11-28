@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { serializeAkp } from '../../src/fileio/akp';
+import { serializeAkp, parseAkp } from '../../src/fileio/akp';
 import { emptyPatch } from '../../src/patch/types';
 import type { Patch, Slot } from '../../src/patch/types';
 import { renderInstrument } from '../../src/dsp/engine';
@@ -56,15 +56,17 @@ function writeTmp(patch: Patch): string {
  * other instruments (clone / chordgen read 16-bit sources in the wide render).
  */
 export function runBoth(patch: Patch, idx = 0): { c: Int16Array; js: Int16Array } {
+  // Both sides render the patch as LOADED from the same file (V1.5 normalises
+  // loops on load; so does parseAkp).
   const c = refRenderWideV15(writeTmp(patch))[idx]!;
-  const js = renderInstrument(patch, idx).sample;
+  const js = renderInstrument(parseAkp(serializeAkp(patch)), idx).sample;
   return { c, js };
 }
 
 /** 8-bit comparison (what the Amiga stores): V1.5 `RenderAll` vs funklang bytes. */
 export function runBothBytes(patch: Patch, idx = 0): { c: Int8Array; js: Int8Array } {
   const c = refRenderV15(writeTmp(patch))[idx]!;
-  const js = renderInstrument(patch, idx).bytes;
+  const js = renderInstrument(parseAkp(serializeAkp(patch)), idx).bytes;
   return { c, js };
 }
 

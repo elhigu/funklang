@@ -134,9 +134,9 @@ describe('PatchModel', () => {
       // Now shrink sample length to 6144 — old fraction was 7422/12288 ≈ 0.604.
       model.setInstrumentField(0, 'sampleLength', 6144);
       const ins = model.patch.instruments[0]!;
-      // Linear rescale → 7422 * (6144/12288) = 3711 → after even-snap = 3710,
-      // then clampLoopOffset([min=3072, max=6142]) leaves it alone.
-      expect(ins.loopOffset).toBe(3710);
+      // Linear rescale → 7422 * (6144/12288) = 3711 → V1.5 rounds odd UP → 3712,
+      // inside [0, 6142].
+      expect(ins.loopOffset).toBe(3712);
       expect(ins.loopLength).toBe(ins.sampleLength - ins.loopOffset);
     });
 
@@ -161,9 +161,27 @@ describe('PatchModel', () => {
     it('growing from sampleLength 0 does NOT divide by zero — clamp still applies', () => {
       const model = new PatchModel(emptyPatch());
       model.setInstrumentField(0, 'sampleLength', 4096);
-      // oldSL=0 short-circuits the rescaling guard; the legal-range
-      // clamp then snaps loopOffset (was 0) up to minLoopOffset(4096) = 2048.
+      // oldSL=0 short-circuits the rescaling guard; V1.5 allows offset 0, so the
+      // clamp keeps it and the loop covers the whole sample.
+      expect(model.patch.instruments[0]!.loopOffset).toBe(0);
+      expect(model.patch.instruments[0]!.loopLength).toBe(4096);
+    });
+  });
+
+  describe('adding a loop generator (V1.5 LoopOffsetDefault)', () => {
+    it('insertSlot with loop_gen starts the loop at half the sample', () => {
+      const model = new PatchModel(emptyPatch());
+      model.setInstrumentField(0, 'sampleLength', 4098);
+      model.insertSlot(0, 0, { ...emptySlot(), fn: 22 });
       expect(model.patch.instruments[0]!.loopOffset).toBe(2048);
+      expect(model.patch.instruments[0]!.loopLength).toBe(2050);
+    });
+    it('switching a slot to loop_gen does the same', () => {
+      const model = new PatchModel(emptyPatch());
+      model.setInstrumentField(0, 'sampleLength', 8192);
+      model.insertSlot(0, 0, { ...emptySlot(), fn: 2, outVar: 1 });
+      model.setSlotParam(0, 0, 'fn', 22);
+      expect(model.patch.instruments[0]!.loopOffset).toBe(4096);
     });
   });
 

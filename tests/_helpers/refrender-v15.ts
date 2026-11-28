@@ -11,7 +11,7 @@ export const hasRefrenderV15 = (): boolean => existsSync(DLL) && dotnetBin() !==
 
 const cache = new Map<string, Buffer>();
 
-function run(mode: 'render' | 'wide' | 'script', akpPath: string): Buffer {
+function run(mode: 'render' | 'wide' | 'script' | 'save', akpPath: string): Buffer {
   const key = `${mode}\0${akpPath}`;
   const hit = cache.get(key);
   if (hit) return hit;
@@ -53,4 +53,9 @@ export function refRenderWideV15(akpPath: string): Int16Array[] {
 /** The exact V1.5 `ExeCreator.BuildScript` text (script.txt) for a patch. */
 export function refScriptV15(akpPath: string): string {
   return run('script', akpPath).toString('utf8');
+}
+
+/** The .akp bytes AmigaKlang V1.5 writes after loading `akpPath` (load → save). */
+export function refSaveV15(akpPath: string): Uint8Array {
+  return new Uint8Array(run('save', akpPath));
 }

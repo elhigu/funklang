@@ -22,4 +22,15 @@ describe('parseAkp — V1.5 load semantics', () => {
     expect(back.instruments[0]!.slots.some((s) => s.fn === 22)).toBe(false);
     expect(back.instruments[0]!.slots[0]!.fn).toBe(2);
   });
+
+  it('normalises loop offset / length on load like V1.5 (odd 4095 → 4096)', () => {
+    const p = emptyPatch();
+    const ins = p.instruments[0]!;
+    ins.sampleLength = 8192;
+    ins.loopOffset = 4095;
+    ins.loopLength = 4097;
+    const back = parseAkp(serializeAkp(p));
+    expect(back.instruments[0]!.loopOffset).toBe(4096);
+    expect(back.instruments[0]!.loopLength).toBe(4096);
+  });
 });

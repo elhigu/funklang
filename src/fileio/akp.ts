@@ -14,6 +14,7 @@
 //     the block.
 
 import { BinReader, BinWriter } from './binio';
+import { normalizeLoop } from '../codegen/loop-norm';
 import {
   AKP_MAGIC,
   N_IMPORTS,
@@ -92,6 +93,10 @@ function readInstrument(r: BinReader): Instrument {
   for (let i = 0; i < N_SLOTS_MAX; i++) {
     slots.push(readSlot(r, ins));
   }
+  // V1.5 normalises every instrument's loop on load (CheckLoopParams).
+  const loop = normalizeLoop(ins.sampleLength, ins.loopOffset);
+  ins.loopOffset = loop.off;
+  ins.loopLength = loop.len;
   // AmigaKlang V1.5 runs the loop generator only from slot 16 (index 15); a
   // loop_gen stored in any other slot (older funklang saves) is inert there,
   // so load it as an empty slot rather than let the preview loop.
