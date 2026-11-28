@@ -6,8 +6,10 @@ import type { Instrument } from '../../src/patch/types';
 function makeInstrument(): Instrument {
   const ins = emptyInstrument(''); // .aki has no name on disk
   ins.sampleLength = 12345;
+  // A V1.5-normalised loop (load applies CheckLoopParams): even offset,
+  // length = sampleLength - offset.
   ins.loopOffset = 100;
-  ins.loopLength = 200;
+  ins.loopLength = 12245;
   // a few non-empty slots, then trailing empties
   const s0 = emptySlot();
   s0.outVar = 1;
@@ -55,7 +57,7 @@ describe('parseAki / serializeAki', () => {
     expect(parsed.name).toBe('');
     expect(parsed.sampleLength).toBe(12345);
     expect(parsed.loopOffset).toBe(100);
-    expect(parsed.loopLength).toBe(200);
+    expect(parsed.loopLength).toBe(12245);
     expect(parsed.slots.length).toBe(2);
     expect(parsed.slots[0]).toEqual(ins.slots[0]);
     expect(parsed.slots[1]).toEqual(ins.slots[1]);

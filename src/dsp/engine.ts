@@ -11,10 +11,12 @@
 //     (it then writes the scratch `variable[0]`);
 //   - the tick loop is `smp < samplelength` (exclusive), each tick stores
 //     `(byte)(variable[1] >> 8)`; there is no zeroing of bytes 0/1;
-//   - loop_gen runs after the instrument when slot 15 holds fn 22;
+//   - loop_gen runs after the instrument (funklang's in-memory slot list keeps
+//     it last; on disk it is always slot 16, see src/fileio/disk-slots.ts);
 //   - clone / chordgen read the bytes of an instrument rendered EARLIER in the
-//     pass; a source at or after the current instrument reads silence (a fresh
-//     renderer's zeroed buffer).
+//     pass; a clone of the instrument itself reads the samples already written
+//     this pass (feedback); a LATER source reads silence (a fresh renderer's
+//     zeroed buffer).
 //
 // `renderPatch` implements that pass with a per-instrument cache: an instrument
 // is re-rendered only when its own content, the results it reads, or the part
@@ -117,10 +119,15 @@ function renderOne(patch: Patch, idx: number, ins: Instrument, carried: Carried,
   state.dly_cyc_i = carried.dci;
   state.cmb_flt_n_i = carried.cfi;
 
+  // The 8-bit sample being filled. A clone / chordgen of THIS instrument reads it
+  // (V1.5 writes `sample[i][j]` tick by tick, so a self-clone hears the samples
+  // already rendered — feedback); later instruments read silence.
+  const bytes = new Int8Array(total);
   for (const s of ins.slots) {
     if (s.fn !== 17 && s.fn !== 18) continue;
     const src = s.gain;
     if (state.cloneBuffers.has(src)) continue;
+    if (src === idx) { state.cloneBuffers.set(src, bytes); continue; }
     const prev = src >= 0 && src < idx ? results[src] : null;
     state.cloneBuffers.set(src, prev ? prev.bytes
       : new Int8Array(Math.max(0, patch.instruments[src]?.sampleLength ?? 0)));
@@ -144,7 +151,6 @@ function renderOne(patch: Patch, idx: number, ins: Instrument, carried: Carried,
     aTap.push(slotTaps[j]!);
   }
   const n = aFns.length;
-  const bytes = new Int8Array(total);
   for (let t = 0; t < total; t++) {
     for (let k = 0; k < n; k++) {
       const out = (aFns[k]!(state, aJ[k]!, variables, aSlots[k]!, t) << 16) >> 16;

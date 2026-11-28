@@ -8,6 +8,7 @@
 import type { Patch } from '../patch/types';
 import { renderPatch } from '../dsp/engine';
 import { normalizeLoop } from './loop-norm';
+import { diskSlots } from '../fileio/disk-slots';
 
 const HEADER = 1084;     // 31-sample ProTracker header
 const PATTERN = 1024;    // one empty (silent) 4-channel pattern
@@ -50,7 +51,7 @@ export function emitMod(patch: Patch): Uint8Array {
     beWords(base + 22, s.length);         // length (words)
     mod[base + 24] = 0;                    // finetune
     mod[base + 25] = 64;                   // volume (max)
-    if (ins && ins.slots[15]?.fn === 22) { // loop_gen in the last slot → looped
+    if (ins && diskSlots(ins)[15]?.fn === 22) { // loop_gen (always slot 16 on disk) → looped
       const { off, len } = normalizeLoop(ins.sampleLength, ins.loopOffset);
       beWords(base + 26, off);
       beWords(base + 28, len);

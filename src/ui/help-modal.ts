@@ -100,8 +100,7 @@ export function helpOverlayHtml(): string {
             downloads the <code>.asm</code>, the exact <code>.bin</code>, and
             a <code>.mod</code> (every instrument's rendered sample baked into an empty
             ProTracker module, ready to load in a tracker). Patches the generator can't build
-            (e.g. variable <code>enva</code>, or a required input left unwired) read
-            <em>size unavailable</em>.</p>
+            (e.g. a required input left unwired) read <em>size unavailable</em>.</p>
             <p>The bottom-right badge is an activity light: it blinks
             <strong>ASSEMBLING</strong> / <strong>SHRINKLING</strong> while the .bin is being
             built or packed, <strong>PLAYING</strong> while audio sounds, and rests at a

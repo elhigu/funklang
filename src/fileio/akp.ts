@@ -14,7 +14,7 @@
 //     the block.
 
 import { BinReader, BinWriter } from './binio';
-import { normalizeLoop } from '../codegen/loop-norm';
+import { diskSlots, applyLoadRules } from './disk-slots';
 import {
   AKP_MAGIC,
   N_IMPORTS,
@@ -25,7 +25,6 @@ import {
   emptySlot,
 } from '../patch/types';
 import type { ImportedSample, Instrument, Patch, Slot } from '../patch/types';
-import { isPostRenderOp } from '../schema/op-metadata';
 
 function readSlot(r: BinReader, ins: Instrument): Slot {
   const slot: Slot = {
@@ -93,16 +92,8 @@ function readInstrument(r: BinReader): Instrument {
   for (let i = 0; i < N_SLOTS_MAX; i++) {
     slots.push(readSlot(r, ins));
   }
-  // V1.5 normalises every instrument's loop on load (CheckLoopParams).
-  const loop = normalizeLoop(ins.sampleLength, ins.loopOffset);
-  ins.loopOffset = loop.off;
-  ins.loopLength = loop.len;
-  // AmigaKlang V1.5 runs the loop generator only from slot 16 (index 15); a
-  // loop_gen stored in any other slot (older funklang saves) is inert there,
-  // so load it as an empty slot rather than let the preview loop.
-  for (let i = 0; i < slots.length; i++) {
-    if (i !== 15 && isPostRenderOp(slots[i]!.fn)) slots[i] = emptySlot();
-  }
+  // AmigaKlang V1.5 load rules (loop normalised, misplaced loop_gen inert).
+  applyLoadRules(ins, slots);
   // Trim trailing all-zero slots from the in-memory model so the editor only
   // surfaces filled rows. The serializer always re-pads back to 20.
   let end = slots.length;
@@ -114,23 +105,8 @@ function readInstrument(r: BinReader): Instrument {
 function writeInstrument(w: BinWriter, ins: Instrument): void {
   w.cstr(ins.name);
   w.i32(ins.sampleLength);
-  // The Amiga binary checks slot 15 specifically for loop_gen
-  // (Form1.cs line 4828). When the in-memory model has loop_gen at
-  // some OTHER index (typical for freshly-built dense patches),
-  // re-arrange on save so on-disk slot 15 always holds loop_gen.
-  // Non-loop_gen slots keep their model indices to preserve
-  // per-slot `j` indexing used by cmb_flt_n / dly_cyc / counter_*
-  // — that's why the bit-exact suite (all 164 loop_gen fixtures
-  // sit at slot 15) keep matching AmigaKlang V1.5 after this change.
-  const out: Slot[] = [];
-  for (let i = 0; i < N_SLOTS_MAX; i++) out.push(emptySlot());
-  const loopIdx = ins.slots.findIndex((s) => isPostRenderOp(s.fn));
-  for (let i = 0; i < Math.min(N_SLOTS_MAX, ins.slots.length); i++) {
-    if (i === loopIdx) continue;            // loop_gen handled below
-    if (loopIdx >= 0 && i === 15) continue; // reserve slot 15 when a loop_gen exists
-    out[i] = ins.slots[i]!;
-  }
-  if (loopIdx >= 0) out[15] = ins.slots[loopIdx]!;
+  // On disk the loop generator always sits in slot 16 (see disk-slots.ts).
+  const out = diskSlots(ins);
   for (const s of out) writeSlot(w, s, ins);
 }
 

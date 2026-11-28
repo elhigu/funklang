@@ -2,6 +2,7 @@
 // AmigaKlang V1.5 `ExeCreator.BuildScript` (AmigaKlang.Core/ExeCreator.cs).
 // Verified line-for-line against the real V1.5 by tests/codegen/dan-script-v15.test.ts.
 import type { Patch, Slot } from '../patch/types';
+import { diskSlots } from '../fileio/disk-slots';
 
 /** V1.5 `Functions.FunctionText` (27 entries; 17/20/22 emit their own form). */
 export const OPNAME: readonly string[] = [
@@ -81,10 +82,11 @@ export function emitDanScript(patch: Patch): string {
   const highest = highestInstrument(patch);
   for (let j = 0; j < highest; j++) {
     const ins = patch.instruments[j]!;
-    const loopGen = ins.slots[15]?.fn === 22 ? 'Y' : 'N';
+    const slots = diskSlots(ins); // loop generator in slot 16, like the saved file
+    const loopGen = slots[15]?.fn === 22 ? 'Y' : 'N';
     s += `$ ${ins.name}, ${ins.sampleLength}, ${ins.loopOffset}, ${ins.loopLength}, ${loopGen}\r\n#\r\n`;
     for (let k = 0; k < 16; k++) {
-      const slot = ins.slots[k];
+      const slot = slots[k];
       if (!slot || slot.outVar === 0 || slot.fn === 22) continue;
       const out = `${v(slot.outVar)} = ${OPNAME[slot.fn] ?? ''}`;
       if (slot.fn === 17) {

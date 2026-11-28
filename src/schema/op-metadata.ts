@@ -183,13 +183,14 @@ export const OP_DEFS: ReadonlyArray<OpDef> = [
 
   // ── 7: enva ───────────────────────────────────────────────
   // Form1.cs case 7 (1888-1894 / 5023-5053):
-  //   enva(smp, val1-or-val1Value, 0, gain-or-gainVal)
-  // val1 selector "-/V1..V4" (var-or-const). attack range 0..127. gain 0..128.
+  //   V1.5: enva(slot, val1Value, 0, gain-or-gainVal) — the attack is always a
+  //   plain number (Renderer case 7 / BuildScript ignore a val1 selector).
+  //   attack range 0..127. gain 0..128.
   {
     code: 7, name: 'enva', category: 'env',
     params: [
-      { field: 'val1Value', selector: 'val1',
-        type: { kind: 'var-or-const', min: 0, max: 127, label: 'attack' } },
+      { field: 'val1Value',
+        type: { kind: 'const-int', min: 0, max: 127, label: 'attack' } },
       { field: 'gainVal', selector: 'gain',
         type: { kind: 'var-or-const', min: 0, max: 128, label: 'gain' } },
     ],
@@ -197,15 +198,16 @@ export const OP_DEFS: ReadonlyArray<OpDef> = [
 
   // ── 8: envd ───────────────────────────────────────────────
   // Form1.cs case 8 (1896-1908 / 5055-5095):
-  //   envd(smp, val1-or-val1Value [decay], val2-or-val2Value [sustain], gain-or-gainVal)
-  // decay range 0..127, sustain range 0..127, gain 0..128.
+  //   V1.5: envd(slot, val1Value [decay], val2Value [sustain], gain-or-gainVal) —
+  //   decay and sustain are always plain numbers (Renderer case 8 / BuildScript).
+  //   decay range 0..127, sustain range 0..127, gain 0..128.
   {
     code: 8, name: 'envd', category: 'env',
     params: [
-      { field: 'val1Value', selector: 'val1',
-        type: { kind: 'var-or-const', min: 0, max: 127, label: 'decay' } },
-      { field: 'val2Value', selector: 'val2',
-        type: { kind: 'var-or-const', min: 0, max: 127, label: 'sustain' } },
+      { field: 'val1Value',
+        type: { kind: 'const-int', min: 0, max: 127, label: 'decay' } },
+      { field: 'val2Value',
+        type: { kind: 'const-int', min: 0, max: 127, label: 'sustain' } },
       { field: 'gainVal', selector: 'gain',
         type: { kind: 'var-or-const', min: 0, max: 128, label: 'gain' } },
     ],

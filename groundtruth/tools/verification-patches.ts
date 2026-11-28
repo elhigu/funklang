@@ -153,6 +153,15 @@ export function V15_NOISE_CHAIN(): Patch {
   return p;
 }
 
+export function V15_SELF_CLONE(): Patch {
+  const p = emptyPatch();
+  ins(p, 0, 2000, [saw(2, 900, 100), { fn: 17, outVar: 3, gain: 0, gainVal: 0, freqVal: -32768 },
+    { fn: 9, outVar: 1, val1: 2, val2: 3 }], 'self clone octave down');
+  ins(p, 1, 2000, [saw(2, 700, 100), { fn: 17, outVar: 3, gain: 1, gainVal: 1 },
+    { fn: 9, outVar: 1, val1: 2, val2: 3 }], 'self clone reversed');
+  return p;
+}
+
 export const V15_VERIFICATION_PATCHES: Record<string, () => Patch> = {
   'two-reverbs': V15_TWO_REVERBS,
   'chord-overrun': V15_CHORD_OVERRUN,
@@ -160,4 +169,5 @@ export const V15_VERIFICATION_PATCHES: Record<string, () => Patch> = {
   'clone-reverse': V15_CLONE_REVERSE,
   'loop-low-offset': V15_LOOP_LOW_OFFSET,
   'noise-chain': V15_NOISE_CHAIN,
+  'self-clone': V15_SELF_CLONE,
 };

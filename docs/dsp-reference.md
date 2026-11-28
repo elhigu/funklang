@@ -26,8 +26,9 @@ they disagree with this section, this section wins.
 - `smp < samplelength` (exclusive); each tick stores `(byte)(variable[1] >> 8)`;
   no zeroing of bytes 0/1;
 - loop generator after the instrument iff slot 16 (index 15) holds fn 22;
-- clone / chordgen read instruments rendered earlier in the pass (later or self
-  = zeros).
+- clone / chordgen read instruments rendered earlier in the pass; a clone of the
+  instrument itself reads the samples already written this pass (feedback); a later
+  source reads zeros.
 
 **Op deltas vs the V1.00 sections below.**
 - `decayTable` corrected (last entries `…20,20,19,19,19,18,18,18,17,17,17,17,16,16,16,16`).

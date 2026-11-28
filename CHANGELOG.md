@@ -35,6 +35,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     values.
 - The sample-length / loop editor follows the V1.5 rule (any even loop offset from
   0; a new loop generator starts at half the sample).
+- `enva` attack and `envd` decay / sustain are plain numbers (V1.5 ignores a
+  v1–v4 wiring there), so the editor no longer offers v1–v4 for them.
+- A clone of its own instrument reads the samples already rendered (feedback),
+  like V1.5, instead of silence.
+- Importing an `.aki` applies the V1.5 load rules (loop normalised).
+
+### Fixed
+- A loop generator added in the editor is now in the exported `.asm` / `.bin` /
+  `.mod` (and the size readout) straight away, not only after save + reload.
 
 ### Removed
 - **C generator export.** AmigaKlang V1.5 dropped the C generators and the
