@@ -94,3 +94,27 @@ var-source / var-or-const dropdowns):
 - written only by a LATER slot → `(feedback #N)`, cyan, NOT red (N = the
   highest-row writer, whose previous-sample value is read);
 - written by NO slot → `(unset)`, red (genuine silence).
+
+## 2026-11-28 — `main` mirrors the real AmigaKlang synth; UX extras are fine
+
+> "If there is some additional features in progress which are not in original
+>  software, that should be stored in a separate feature branch and main should
+>  be in sync with actual amigaklang features."
+> "funklang is a better UX for supporting all softsynth features that og app
+>  provides. So those extra features, which does not change synth functionality
+>  is ok to have."
+
+Derived:
+- `main` tracks the current upstream release, AmigaKlang V1.5 / aklang2asm 1.23
+  as of this date. Audio is bit-exact against the V1.5 renderer, and asm is
+  byte-exact against aklang2asm 1.23.
+- Anything that changes **what the synth does** goes on a feature branch until
+  upstream has it. This covers ops, sound, patch formats and generated Amiga
+  code.
+- Editor UX and tooling that leave synth behaviour unchanged may live on `main`.
+  Examples: the size readout and breakdown, the in-browser `.bin`, feedback
+  marking, the touch tuner.
+- Out of scope by user choice: the Amiga `.exe` / Atari `.prg` builders.
+
+Enforced by process (PR review). Design:
+[docs/superpowers/specs/2026-11-28-amigaklang-v15-sync-design.md](superpowers/specs/2026-11-28-amigaklang-v15-sync-design.md).
