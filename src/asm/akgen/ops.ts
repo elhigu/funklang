@@ -582,6 +582,12 @@ export function onePoleFilter(st: AkGenState, output: string, inputs: string[]):
       empty += '\t\t\t\tmove.w\t@VL,@OR\n';
     }
     empty += '\t\t\t\tsub.w\td5,@OR\n';
+    // 1.11+: clamp the mode-1 (high pass) result on overflow.
+    empty = empty + '\t\t\t\tbvc.s\t.NoClampOPFMode1_' + st.localLabel + '\n';
+    empty += '\t\t\t\tspl\t\t@OR\n';
+    empty += '\t\t\t\text.w\t@OR\n';
+    empty += '\t\t\t\teor.w\t#$7fff,@OR\n';
+    empty = empty + '.NoClampOPFMode1_' + st.localLabel + '\n';
   }
   empty = empty.replaceAll('@IN', newValue);
   empty = empty.replaceAll('@VL', text2);
@@ -611,7 +617,7 @@ export function delay(st: AkGenState, output: string, inputs: string[]): string 
   empty += '\t\t\t\tmove.w\t@VL,d4\n';
   if (text2 !== '#128') {
     if (Object.prototype.hasOwnProperty.call(st.mulRightShifts, text2)) {
-      empty += '\t\t\t\tasr.w\t@GS,@d4\n';
+      empty += '\t\t\t\tasr.w\t@GS,d4\n'; // 1.23 fix (V1.1 wrote the unassemblable `@d4`)
     } else if (text2.includes('#')) {
       empty += '\t\t\t\tmuls\t@GN,d4\n';
       empty += '\t\t\t\tasr.l\t#7,d4\n';
@@ -1050,40 +1056,51 @@ export function chordGen(st: AkGenState, output: string, inputs: string[]): stri
   const chordValue3 = getChordValue(Number.parseInt(inputs[4]!, 10));
   const text = remapVarToRegisterOrImmediate(inputs[5]!);
   const num = text.includes('#') ? Number.parseInt(inputs[5]!, 10) : 0;
+  // 1.21+/1.23: end-of-source checks where a voice can pass the source's end.
+  const chk = chordChecks(st, inputs[1]!,
+    [Number.parseInt(inputs[2]!, 10), Number.parseInt(inputs[3]!, 10), Number.parseInt(inputs[4]!, 10)], text);
+  const flag = chk[1] || chk[2] || chk[3];
   let empty = '';
   empty += '\t\t\t\tmove.l\tAK_SmpAddr+@BS(a5),a4\n';
+  if (chk[0] || flag) empty += '\t\t\t\tmove.l\tAK_SmpLen+@BS(a5),a6\n';
+  if (chk[0]) {
+    empty += '\t\t\t\tmoveq\t#0,d6\n';
+    empty += '\t\t\t\tcmp.l\ta6,d7\n';
+    empty = empty + '\t\t\t\tbge.s\t.ChordEnd0_' + st.localLabel + '\n';
+  }
   empty += '\t\t\t\tmove.b\t(a4,d7.l),d6\n';
   empty += '\t\t\t\text.w\td6\n';
+  if (chk[0]) empty = empty + '.ChordEnd0_' + st.localLabel + '\n';
   if (!text.includes('#')) {
     empty += '\t\t\t\tmove.w\t@SH,d4\n';
     empty += '\t\t\t\tand.w\t#255,d4\n';
     empty += '\t\t\t\tadd.w\td4,a4\n';
+    if (flag) empty += '\t\t\t\tsub.w\td4,a6\n';
   } else if (num !== 0) {
-    empty =
-      num > 8 ? empty + '\t\t\t\tadd.w\t@SH,a4\n' : empty + '\t\t\t\taddq.w\t@SH,a4\n';
+    if (num <= 8) {
+      empty += '\t\t\t\taddq.w\t@SH,a4\n';
+      if (flag) empty += '\t\t\t\tsubq.w\t@SH,a6\n';
+    } else {
+      empty += '\t\t\t\tadd.w\t@SH,a4\n';
+      if (flag) empty += '\t\t\t\tsub.w\t@SH,a6\n';
+    }
   }
   empty += '\t\t\t\tmoveq\t#0,d4\n';
-  if (chordValue !== '#0') {
-    empty += '\t\t\t\tmove.w\tAK_OpInstance+AK_CHORD1+@IN(a5),d4\n';
-    empty += '\t\t\t\tadd.l\t@N1,AK_OpInstance+AK_CHORD1+@IN(a5)\n';
+  const voice = (n: 1 | 2 | 3, check: boolean): void => {
+    empty += `\t\t\t\tmove.w\tAK_OpInstance+AK_CHORD${n}+@IN(a5),d4\n`;
+    empty += `\t\t\t\tadd.l\t@N${n},AK_OpInstance+AK_CHORD${n}+@IN(a5)\n`;
+    if (check) {
+      empty += '\t\t\t\tcmp.l\ta6,d4\n';
+      empty = empty + `\t\t\t\tbge.s\t.ChordEnd${n}_` + st.localLabel + '\n';
+    }
     empty += '\t\t\t\tmove.b\t(a4,d4.l),d5\n';
     empty += '\t\t\t\text.w\td5\n';
     empty += '\t\t\t\tadd.w\td5,d6\n';
-  }
-  if (chordValue2 !== '#0' && chordValue2 !== chordValue) {
-    empty += '\t\t\t\tmove.w\tAK_OpInstance+AK_CHORD2+@IN(a5),d4\n';
-    empty += '\t\t\t\tadd.l\t@N2,AK_OpInstance+AK_CHORD2+@IN(a5)\n';
-    empty += '\t\t\t\tmove.b\t(a4,d4.l),d5\n';
-    empty += '\t\t\t\text.w\td5\n';
-    empty += '\t\t\t\tadd.w\td5,d6\n';
-  }
-  if (chordValue3 !== '#0' && chordValue3 !== chordValue && chordValue3 !== chordValue2) {
-    empty += '\t\t\t\tmove.w\tAK_OpInstance+AK_CHORD3+@IN(a5),d4\n';
-    empty += '\t\t\t\tadd.l\t@N3,AK_OpInstance+AK_CHORD3+@IN(a5)\n';
-    empty += '\t\t\t\tmove.b\t(a4,d4.l),d5\n';
-    empty += '\t\t\t\text.w\td5\n';
-    empty += '\t\t\t\tadd.w\td5,d6\n';
-  }
+    if (check) empty = empty + `.ChordEnd${n}_` + st.localLabel + '\n';
+  };
+  if (chordValue !== '#0') voice(1, chk[1]!);
+  if (chordValue2 !== '#0' && chordValue2 !== chordValue) voice(2, chk[2]!);
+  if (chordValue3 !== '#0' && chordValue3 !== chordValue && chordValue3 !== chordValue2) voice(3, chk[3]!);
   empty += '\t\t\t\tmove.w\t#255,d5\n';
   empty += '\t\t\t\tcmp.w\td5,d6\n';
   empty = empty + '\t\t\t\tblt.s\t.NoClampMaxChord_' + st.localLabel + '\n';
@@ -1108,17 +1125,33 @@ export function chordGen(st: AkGenState, output: string, inputs: string[]): stri
   return empty;
 }
 
-/** Program.cs Clone 1581-1604. dan-script: clone(smp, instance, offset).
- *  inputs[1]=instance (-> GetInstanceOffset *4 -> @BS), inputs[2]=offset
- *  (varlit: const -> #N (@OS add), variable selector -> register).
- *
- *  NOTE: this method is UNREACHABLE through the shipped pipeline. The exporter
- *  (emit-inst-special.emitClone) emits op 17 as a bare C-style expression, not a
- *  `clone(...)` statement, so Main's `Contains("clone(")` dispatch never fires
- *  and the oracle emits no code for it (just the leading comment). We port the
- *  method verbatim for completeness; dispatchOp keeps it wired so that IF a
- *  future exporter ever emits `clone(...)`, byte-output stays faithful. */
+/** aklang2asm 1.23 ChordChecks: [base, voice1, voice2, voice3] — whether that
+ *  read can reach the end of the source. Unknown / non-earlier sources check all. */
+function chordChecks(st: AkGenState, source: string, notes: number[], shift: string): boolean[] {
+  const ratio = [0, 271, 287, 304, 322, 342, 362, 383, 406, 430, 456, 483, 512];
+  const res = [true, true, true, true];
+  const cur = st.instrumentLengthInt.length - 1;
+  const src = /^-?\d+$/.test(source) ? Number.parseInt(source, 10) : -1;
+  if (src < 0 || src >= cur) return res;
+  const len = st.instrumentLengthInt[cur]!;
+  const srcLen = st.instrumentLengthInt[src]!;
+  const sh = shift.includes('#') ? Number.parseInt(shift.substring(1), 10) : 255;
+  res[0] = len > srcLen;
+  for (let i = 0; i < 3; i++) res[i + 1] = Math.trunc(((len - 1) * ratio[notes[i]!]!) / 256) >= srcLen - sh; // C# long division
+  return res;
+}
+
+/** aklang2asm 1.23 ReadSample (8-bit): byte at before(a4,index.l) → word. */
+function readSample(index: string, before: string, target: string): string {
+  return '\t\t\t\tmove.b\t' + before + '(a4,' + index + '.l),' + target + '\n'
+    + '\t\t\t\tasl.w\t#8,' + target + '\n';
+}
+
+/** aklang2asm 1.23 Clone. dan-script: clone(smp,src, offset[, transpose]).
+ *  inputs[1]=source instrument (-> GetInstanceOffset *4 -> @BS), inputs[2]=
+ *  offset; a non-zero inputs[3] (transpose) goes to CloneTranspose. */
 export function clone(st: AkGenState, output: string, inputs: string[]): string {
+  if (inputs.length > 3 && inputs[3] !== '0') return cloneTranspose(st, output, inputs, false);
   const newValue = remapVarToRegisterOrImmediate(output);
   const instanceOffset = getInstanceOffset(inputs[1]!, 4);
   const text = remapVarToRegisterOrImmediate(inputs[2]!);
@@ -1135,19 +1168,16 @@ export function clone(st: AkGenState, output: string, inputs: string[]): string 
       : text2 + '\t\t\t\tcmp.l\tAK_SmpLen+@BS(a5),d6\n';
   text2 = text2 + '\t\t\t\tbge.s\t.NoClone_' + st.localLabel + '\n';
   text2 += '\t\t\t\tmove.l\tAK_SmpAddr+@BS(a5),a4\n';
-  text2 =
-    num <= 0
-      ? text2 + '\t\t\t\tmove.b\t(a4,d7.l),@OR\n'
-      : text2 + '\t\t\t\tmove.b\t(a4,d6.l),@OR\n';
-  text2 += '\t\t\t\tasl.w\t#8,@OR\n';
+  text2 += readSample(num > 0 ? 'd6' : 'd7', '', '@OR');
   text2 = text2 + '.NoClone_' + st.localLabel + '\n';
   text2 = text2.replaceAll('@OR', newValue);
   text2 = text2.replaceAll('@BS', instanceOffset);
   return text2.replaceAll('@OS', text);
 }
 
-/** Program.cs CloneReverse 1605-1629. Same unreachable note as Clone. */
+/** aklang2asm 1.23 CloneReverse (label `.NoCloneR_`, transpose → CloneTranspose). */
 export function cloneReverse(st: AkGenState, output: string, inputs: string[]): string {
+  if (inputs.length > 3 && inputs[3] !== '0') return cloneTranspose(st, output, inputs, true);
   const newValue = remapVarToRegisterOrImmediate(output);
   const instanceOffset = getInstanceOffset(inputs[1]!, 4);
   const text = remapVarToRegisterOrImmediate(inputs[2]!);
@@ -1159,39 +1189,77 @@ export function cloneReverse(st: AkGenState, output: string, inputs: string[]): 
   }
   empty += '\t\t\t\tmoveq\t#0,@OR\n';
   empty += '\t\t\t\tcmp.l\tAK_SmpLen+@BS(a5),d6\n';
-  empty = empty + '\t\t\t\tbge.s\t.NoClone_' + st.localLabel + '\n';
+  empty = empty + '\t\t\t\tbge.s\t.NoCloneR_' + st.localLabel + '\n';
   empty += '\t\t\t\tmove.l\tAK_SmpAddr+@BS+4(a5),a4\n';
   empty += '\t\t\t\tneg.l\td6\n';
-  empty += '\t\t\t\tmove.b\t-1(a4,d6.l),@OR\n';
-  empty += '\t\t\t\tasl.w\t#8,@OR\n';
-  empty = empty + '.NoClone_' + st.localLabel + '\n';
+  empty += readSample('d6', '-1', '@OR');
+  empty = empty + '.NoCloneR_' + st.localLabel + '\n';
   empty = empty.replaceAll('@OR', newValue);
   empty = empty.replaceAll('@BS', instanceOffset);
   return empty.replaceAll('@OS', text);
 }
 
-/** Program.cs ImportedSample 1630-1635. dan-script: imported_sample(smp,
- *  instance). inputs[1]=instance (-> GetInstanceOffset *4 -> @BS).
- *
- *  NOTE: this method is UNREACHABLE through the shipped pipeline. The exporter
- *  (emit-inst-special.emitImported) emits op 20 as a bare C-style expression
- *  (`smp < ImpLength[g] ? *(BYTE*)(BaseImpAdr[g]+smp)<<8 : 0`), not an
- *  `imported_sample(...)` statement, so Main's `Contains("imported_sample(")`
- *  dispatch never fires and the oracle emits no code for it (just the leading
- *  comment). We port the method verbatim for completeness; dispatchOp keeps it
- *  wired so that IF a future exporter ever emits `imported_sample(...)`,
- *  byte-output stays faithful. */
+/** aklang2asm 1.12+/1.23 CloneTranspose: 16.16 position in AK_OpInstance, step
+ *  65536 + (t<0 ? t : 2t), immediate or from a variable (@TR). */
+export function cloneTranspose(st: AkGenState, output: string, inputs: string[], reverse: boolean): string {
+  const newValue = remapVarToRegisterOrImmediate(output);
+  const instanceOffset = getInstanceOffset(inputs[1]!, 4);
+  const text = remapVarToRegisterOrImmediate(inputs[2]!);
+  const num = text.includes('#') ? Number.parseInt(inputs[2]!, 10) : 0;
+  const text2 = remapVarToRegisterOrImmediate(inputs[3]!);
+  const newValue2 = String(st.currentWordInstance * 2);
+  let t = '';
+  if (!text2.includes('#')) {
+    t += '\t\t\t\tmove.w\t@TR,d5\n';
+    t += '\t\t\t\text.l\td5\n';
+    t = t + '\t\t\t\tbmi.s\t.CloneTrNeg_' + st.localLabel + '\n';
+    t += '\t\t\t\tadd.l\td5,d5\n';
+    t = t + '.CloneTrNeg_' + st.localLabel + '\n';
+    t += '\t\t\t\tadd.l\t#65536,d5\n';
+  }
+  t += '\t\t\t\tmove.l\tAK_OpInstance+@IN(a5),d6\n';
+  t += '\t\t\t\tclr.w\td6\n';
+  t += '\t\t\t\tswap\td6\n';
+  if (num > 0) t = num > 8 ? t + '\t\t\t\tadd.l\t@OS,d6\n' : t + '\t\t\t\taddq.l\t@OS,d6\n';
+  t += '\t\t\t\tmoveq\t#0,@OR\n';
+  t += '\t\t\t\tcmp.l\tAK_SmpLen+@BS(a5),d6\n';
+  t = t + '\t\t\t\tbge.s\t.NoCloneT_' + st.localLabel + '\n';
+  if (!text2.includes('#')) {
+    t += '\t\t\t\tadd.l\td5,AK_OpInstance+@IN(a5)\n';
+  } else {
+    const num2 = Number.parseInt(inputs[3]!, 10);
+    t = t + '\t\t\t\tadd.l\t#' + (65536 + (num2 < 0 ? num2 : 2 * num2)) + ',AK_OpInstance+@IN(a5)\n';
+  }
+  if (!reverse) {
+    t += '\t\t\t\tmove.l\tAK_SmpAddr+@BS(a5),a4\n';
+    t += readSample('d6', '', '@OR');
+  } else {
+    t += '\t\t\t\tmove.l\tAK_SmpAddr+@BS+4(a5),a4\n';
+    t += '\t\t\t\tneg.l\td6\n';
+    t += readSample('d6', '-1', '@OR');
+  }
+  t = t + '.NoCloneT_' + st.localLabel + '\n';
+  t = t.replaceAll('@OR', newValue);
+  t = t.replaceAll('@BS', instanceOffset);
+  t = t.replaceAll('@OS', text);
+  t = t.replaceAll('@TR', text2);
+  t = t.replaceAll('@IN', newValue2);
+  st.currentWordInstance += 2;
+  return t;
+}
+
+/** aklang2asm 1.23 ImportedSample (delta-coded slot; label `.NoCloneIS_`).
+ *  dan-script: imported_sample(smp,N); inputs[1]=slot (-> *4 -> @BS). */
 export function importedSample(st: AkGenState, output: string, inputs: string[]): string {
   const newValue = remapVarToRegisterOrImmediate(output);
   const instanceOffset = getInstanceOffset(inputs[1]!, 4);
   let empty = '';
   empty += '\t\t\t\tmoveq\t#0,@OR\n';
   empty += '\t\t\t\tcmp.l\tAK_ExtSmpLen+@BS(a5),d7\n';
-  empty = empty + '\t\t\t\tbge.s\t.NoClone_' + st.localLabel + '\n';
+  empty = empty + '\t\t\t\tbge.s\t.NoCloneIS_' + st.localLabel + '\n';
   empty += '\t\t\t\tmove.l\tAK_ExtSmpAddr+@BS(a5),a4\n';
-  empty += '\t\t\t\tmove.b\t(a4,d7.l),@OR\n';
-  empty += '\t\t\t\tasl.w\t#8,@OR\n';
-  empty = empty + '.NoClone_' + st.localLabel + '\n';
+  empty += readSample('d7', '', '@OR');
+  empty = empty + '.NoCloneIS_' + st.localLabel + '\n';
   empty = empty.replaceAll('@OR', newValue);
   return empty.replaceAll('@BS', instanceOffset);
 }
@@ -1209,27 +1277,29 @@ export function loopGenerator(
   repeatOffset: string,
   instrument: string,
 ): string {
+  // aklang2asm 1.14+/1.23: crossfade fd = min(repeat length, repeat offset)
+  // samples ending at the loop end, constant step 8388352/fd (no divs).
   const instanceOffset = getInstanceOffset(instrument, 4);
+  const num = Number.parseInt(repeatLength, 10);
   const num2 = Number.parseInt(repeatOffset, 10);
-  st.fineProgressLength += Number.parseInt(repeatLength, 10);
+  const fd = Math.min(num, num2);
+  if (fd <= 0) return '\t\t\t\t; no crossfade: the loop starts at the beginning of the sample\n';
+  const start = num2 + num - fd;
+  const step = Math.trunc(8388352 / fd);
+  st.fineProgressLength += fd;
   let empty = '';
-  empty += '\t\t\t\tmove.l\t#@RL,d7\n';
+  empty += fd <= 127 ? '\t\t\t\tmoveq\t#@FD,d7\n' : '\t\t\t\tmove.l\t#@FD,d7\n';
   empty += '\t\t\t\tmove.l\tAK_SmpAddr+@IN(a5),a0\n';
-  empty =
-    num2 >= 32768
-      ? empty + '\t\t\t\tadd.l\t#@RO,a0\n'
-      : empty + '\t\t\t\tlea\t\t@RO(a0),a0\n';
-  empty += '\t\t\t\tmove.l\ta0,a1\n';
-  empty += '\t\t\t\tsub.l\td7,a1\n';
+  empty = start >= 32768 ? empty + '\t\t\t\tadd.l\t#@ST,a0\n' : empty + '\t\t\t\tlea\t\t@ST(a0),a0\n';
+  if (num <= 32768) {
+    empty += '\t\t\t\tlea\t\t-@RL(a0),a1\n';
+  } else {
+    empty += '\t\t\t\tmove.l\ta0,a1\n';
+    empty += '\t\t\t\tsub.l\t#@RL,a1\n';
+  }
   empty += '\t\t\t\tmoveq\t#0,d4\n';
   empty += '\t\t\t\tmove.l\t#32767<<8,d5\n';
-  empty += '\t\t\t\tmove.l\td5,d0\n';
-  empty += '\t\t\t\tdivs\td7,d0\n';
-  empty = empty + '\t\t\t\tbvc.s\t.LoopGenVC_' + instrument + '\n';
-  empty += '\t\t\t\tmoveq\t#0,d0\n';
-  empty = empty + '.LoopGenVC_' + instrument + '\n';
-  empty += '\t\t\t\tmoveq\t#0,d6\n';
-  empty += '\t\t\t\tmove.w\td0,d6\n';
+  empty += '\t\t\t\tmove.l\t#@DT,d6\n';
   empty = empty + '.LoopGen_' + instrument + '\n';
   empty += '\t\t\t\tmove.l\td4,d2\n';
   empty += '\t\t\t\tasr.l\t#8,d2\n';
@@ -1257,8 +1327,10 @@ export function loopGenerator(
   empty += '\t\t\t\tsubq.l\t#1,d7\n';
   empty = empty + '\t\t\t\tbne.s\t.LoopGen_' + instrument + '\n';
   empty = empty.replaceAll('@IN', instanceOffset);
-  empty = empty.replaceAll('@RO', repeatOffset);
-  return empty.replaceAll('@RL', repeatLength);
+  empty = empty.replaceAll('@FD', String(fd));
+  empty = empty.replaceAll('@ST', String(start));
+  empty = empty.replaceAll('@RL', String(num));
+  return empty.replaceAll('@DT', String(step));
 }
 
 function stub(name: string): OpGen {

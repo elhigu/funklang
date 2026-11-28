@@ -1,66 +1,46 @@
-// CLI: nix-shell -p mono --run 'npx tsx tests/asm/akgen/check-real.ts'
-// For every real corpus .akp, run the oracle (asmBinFromPatch). If the oracle
-// accepts it, compare emitAkGenerate->assembleM68k bytes vs oracle bytes.
-import { readFileSync, readdirSync } from 'node:fs';
+// CLI: PATH=<mono>/bin:$PATH npx tsx tests/asm/akgen/check-real.ts
+// Sweep every patch we have — the AmigaKlang example corpus, loctro, the real
+// corpus and the V1.5 verification set — through the oracle (aklang2asm 1.23
+// under mono → vasm) and compare emitAkGenerate's asm TEXT and assembled BYTES.
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseAkp } from '../../../src/fileio/akp';
 import { asmBinFromPatch } from '../../../groundtruth/harness/asm-bin';
 import { emitAkGenerate } from '../../../src/asm/akgen';
 import { assembleM68k } from '../../../src/asm/vasm';
+import { corpusDir, loctroFixture, v15VerificationDir } from '../../../tools/external-paths';
 
 const REAL = join(import.meta.dirname, '..', '..', '..', 'groundtruth', 'corpus', 'real');
-
-function firstDiff(a: Uint8Array, b: Uint8Array): number {
-  const n = Math.max(a.length, b.length);
-  for (let i = 0; i < n; i++) if (a[i] !== b[i]) return i;
-  return -1;
-}
+const akpIn = (dir: string): string[] =>
+  existsSync(dir)
+    ? readdirSync(dir).filter((f) => f.endsWith('.akp')).sort().map((f) => join(dir, f)).filter((f) => statSync(f).size > 0)
+    : [];
 
 async function main() {
-  const files = readdirSync(REAL).filter((f) => f.endsWith('.akp')).sort();
-  let accepted = 0, matched = 0;
-  const skipped: string[] = [];
-  const mismatched: string[] = [];
+  const files = [...akpIn(corpusDir()), ...(existsSync(loctroFixture()) ? [loctroFixture()] : []), ...akpIn(REAL), ...akpIn(v15VerificationDir())];
+  let matched = 0;
+  const problems: string[] = [];
   for (const f of files) {
-    let patch;
-    try {
-      patch = parseAkp(new Uint8Array(readFileSync(join(REAL, f))));
-    } catch (e) {
-      skipped.push(`${f} (parse: ${(e as Error).message})`);
+    const name = f.split('/').pop()!;
+    const patch = parseAkp(new Uint8Array(readFileSync(f)));
+    let mineAsm: string;
+    try { mineAsm = emitAkGenerate(patch).replace(/\r\n/g, '\n'); } catch (e) { problems.push(`${name}: emitter: ${(e as Error).message}`); continue; }
+    const oracle = await asmBinFromPatch(patch);
+    if (!oracle.ok) { problems.push(`${name}: oracle: ${oracle.error}`); continue; }
+    const want = oracle.asm!.replace(/\r\n/g, '\n');
+    if (mineAsm !== want) {
+      const a = mineAsm.split('\n'), b = want.split('\n');
+      const i = a.findIndex((l, k) => l !== b[k]);
+      problems.push(`${name}: text line ${i + 1}: got ${JSON.stringify(a[i])} want ${JSON.stringify(b[i])}`);
       continue;
     }
-    let oracle;
-    try {
-      oracle = await asmBinFromPatch(patch);
-    } catch (e) {
-      skipped.push(`${f} (exception: ${(e as Error).message})`);
-      continue;
-    }
-    if (!oracle.ok) {
-      skipped.push(`${f} (oracle: ${oracle.error})`);
-      continue;
-    }
-    accepted++;
-    const myAsm = emitAkGenerate(patch);
-    const mine = await assembleM68k(myAsm, { format: 'bin' });
-    if (!mine.ok) {
-      mismatched.push(`${f} (my asm failed: ${mine.error})`);
-      continue;
-    }
-    const ob = oracle.bytes!, mb = mine.bytes!;
-    const d = firstDiff(ob, mb);
-    if (d === -1 && ob.length === mb.length) {
-      matched++;
-      console.log(`MATCH ${f} (${ob.length}B)`);
-    } else {
-      mismatched.push(`${f} (oracle=${ob.length}B mine=${mb.length}B firstdiff@${d})`);
-      console.log(`MISMATCH ${f} oracle=${ob.length}B mine=${mb.length}B firstdiff@${d}`);
-    }
+    const mine = await assembleM68k(mineAsm, { format: 'bin' });
+    const ob = oracle.bytes!, mb = mine.bytes ?? new Uint8Array(0);
+    if (!mine.ok || ob.length !== mb.length || ob.some((v, i) => v !== mb[i])) { problems.push(`${name}: bytes differ`); continue; }
+    matched++;
   }
-  console.log('\n=== SUMMARY ===');
-  console.log(`accepted by oracle: ${accepted}/${files.length}`);
-  console.log(`byte-identical:     ${matched}/${accepted}`);
-  if (skipped.length) console.log('skipped:\n  ' + skipped.join('\n  '));
-  if (mismatched.length) console.log('MISMATCHED:\n  ' + mismatched.join('\n  '));
+  console.log(`${matched}/${files.length} patches identical (text + bytes)`);
+  for (const p of problems) console.log('  ' + p);
+  if (problems.length) process.exit(1);
 }
 main();
