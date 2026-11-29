@@ -120,6 +120,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Importing an `.aki` applies the V1.5 load rules (loop normalised).
 
 ### Fixed
+- **Sample & hold with a changing step** and **reverb / comb filter with a
+  variable gain above 128** now sound exactly like AmigaKlang V1.5 (found by the
+  C export's random sweep against the real V1.5 renderer).
 - A loop generator added in the editor is now in the exported `.asm` / `.bin` /
   `.mod` (and the size readout) straight away, not only after save + reload.
 

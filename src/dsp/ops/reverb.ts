@@ -59,8 +59,9 @@ export const op_reverb: OpFn = (state, slotIdx, vars, slot, _t) => {
     if (next >= delay) next = 0;
     state.cmb_flt_n_i[inst] = next;
 
-    // cmb_flt_n returns vol(output, gain) where output == stored
-    buf = (buf + vol(stored, gain)) | 0;
+    // cmb_flt_n returns a short (V1.5 `(short)(val * gain >> 7)`): with a gain
+    // above 128 each comb's result is cut to 16 bits before the sum.
+    buf = (buf + toI16(vol(stored, gain))) | 0;
   }
   return clampI16(buf);
 };
