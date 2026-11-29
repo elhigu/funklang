@@ -36,6 +36,7 @@ import { createEditorState } from './editor-state';
 import { openTouchTuner } from './touch-tuner';
 import { tunableParams, paramIndex } from './param-list';
 import { NOTE_LIST, noteRateHz, DEFAULT_NOTE } from './note-table';
+import { noteOptionsHtml } from './note-select';
 
 const DEBOUNCE_MS = 80;
 const NOTE_LS_KEY = 'funklang.previewNote';
@@ -88,9 +89,7 @@ export function bootApp(root: HTMLElement): void {
   // Reverse clone-dependency index. Rebuilt on structure changes.
   let cloneGraph: CloneGraph = buildCloneGraph(model.patch);
 
-  const noteOptions = NOTE_LIST
-    .map((n) => `<option value="${n}"${n === state.previewNote ? ' selected' : ''}>${n}</option>`)
-    .join('');
+  const noteOptions = noteOptionsHtml(state.previewNote);
 
   // Build version (vite `define`; "dev" outside a build) — shown in the footer.
   const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
@@ -120,7 +119,7 @@ export function bootApp(root: HTMLElement): void {
           </label>
           <label class="note-select-wrap" title="Audition note (playback rate)">
             <span class="note-select-label">NOTE</span>
-            <select id="note-select">${noteOptions}</select>
+            <select id="note-select" class="note-select">${noteOptions}</select>
           </label>
           </div>
         </div>

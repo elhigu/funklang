@@ -98,3 +98,26 @@ describe('wave viewer — trim handles', () => {
     expect(meta.textContent).toContain('trim 200–710 (510)'); // the handle moves by the finger's travel
   });
 });
+
+describe('wave viewer — trim commit (one undo step per drag)', () => {
+  it('onCommit fires once when a trim drag ends, not per move and not for a pan', () => {
+    document.body.innerHTML = '';
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const onCommit = vi.fn();
+    const viewer = makeWaveViewer(root, { trim: { onChange: (s, e, m) => clampTrim(s, e, 1000, 65534, m), onCommit } });
+    viewer.setSample(new Int16Array(1000));
+    viewer.setTrim({ start: 200, end: 800 });
+    const canvas = root.querySelector('canvas') as HTMLCanvasElement;
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 140, width: 1000, height: 140, x: 0, y: 0, toJSON: () => '' });
+    mouse(canvas, 'mousedown', 800);
+    for (const x of [780, 760, 740]) mouse(document, 'mousemove', x);
+    expect(onCommit).not.toHaveBeenCalled();
+    mouse(document, 'mouseup', 740);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    mouse(canvas, 'mousedown', 500); // a pan
+    mouse(document, 'mousemove', 520);
+    mouse(document, 'mouseup', 520);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+});

@@ -20,6 +20,9 @@ export interface WaveViewerOptions {
    *  selection to show (null = leave it as it was) — the handles stop there. */
   trim?: {
     onChange: (start: number, end: number, moving: 'start' | 'end') => { start: number; end: number } | null;
+    /** Called ONCE when a trim-handle drag ends (mouse up / finger lift) — the
+     *  host seals its undo step there, so one drag = one undo. */
+    onCommit?: (() => void) | undefined;
   } | undefined;
 }
 
@@ -307,6 +310,7 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
   };
   const onUp = (): void => {
     if (drag?.kind === 'loop-start' && opts.onLoopCommit) opts.onLoopCommit();
+    if ((drag?.kind === 'trim-start' || drag?.kind === 'trim-end') && opts.trim?.onCommit) opts.trim.onCommit();
     drag = null;
   };
   document.addEventListener('mousemove', onMove);
@@ -364,7 +368,10 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
   }, { passive: false });
   const endPinch = (e: TouchEvent): void => {
     if (e.touches.length < 2) pinch = null;
-    if (e.touches.length === 0) touchDrag = null;
+    if (e.touches.length === 0) {
+      if (touchDrag && opts.trim?.onCommit) opts.trim.onCommit();
+      touchDrag = null;
+    }
   };
   canvas.addEventListener('touchend', endPinch);
   canvas.addEventListener('touchcancel', endPinch);

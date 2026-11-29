@@ -61,6 +61,8 @@ export interface Knob {
   el: HTMLElement;
   setValue(v: number): void;
   getValue(): number;
+  /** Change the range (the value is clamped into it, no onChange). */
+  setRange(min: number, max: number): void;
   destroy(): void;
 }
 
@@ -69,10 +71,10 @@ function clamp(v: number, lo: number, hi: number): number {
 }
 
 export function makeKnob(opts: KnobOptions): Knob {
-  const min = opts.min ?? 0;
-  const max = opts.max ?? 255;
+  let min = opts.min ?? 0;
+  let max = opts.max ?? 255;
   const defaultValue = opts.defaultValue ?? 0;
-  const range = max - min;
+  let range = max - min;
   const step = Math.max(1, Math.round(opts.step ?? 1));
   // Power scale only kicks in when the range is entirely non-negative
   // (mixed-sign power mapping isn't well defined); silently fall back
@@ -80,7 +82,7 @@ export function makeKnob(opts: KnobOptions): Knob {
   // "soft log" taper: bar midpoint = 25 % of the range. Much gentler
   // at the top than natural-log but still gives the low end of a
   // freq-style param plenty of bar real-estate.
-  const usePow = opts.scale === 'pow' && min >= 0 && max > min;
+  let usePow = opts.scale === 'pow' && min >= 0 && max > min;
   const pow = Math.max(0.0001, opts.scalePow ?? 2);
 
   /** value → ratio in [0, 1] for paint + drag mirror. */
@@ -314,6 +316,14 @@ export function makeKnob(opts: KnobOptions): Knob {
       paint();
     },
     getValue(): number { return value; },
+    setRange(lo: number, hi: number): void {
+      min = lo;
+      max = Math.max(lo, hi);
+      range = max - min;
+      usePow = opts.scale === 'pow' && min >= 0 && max > min;
+      value = snap(value);
+      paint();
+    },
     destroy(): void { el.remove(); },
   };
 }

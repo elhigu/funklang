@@ -69,3 +69,16 @@ describe('attachWheelStep', () => {
     expect(evt.defaultPrevented).toBe(true);
   });
 });
+
+describe('attachWheelStep — disabled options', () => {
+  it('skips disabled options and stops at the last enabled one', () => {
+    const sel = makeSelect(['a', 'b', 'c', 'd'], 0);
+    sel.options[1]!.disabled = true;
+    sel.options[3]!.disabled = true;
+    attachWheelStep(sel);
+    sel.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, cancelable: true }));
+    expect(sel.value).toBe('c');
+    sel.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, cancelable: true }));
+    expect(sel.value).toBe('c');
+  });
+});

@@ -186,7 +186,7 @@
     text-transform: uppercase;
   }
   .note-select-label { color: var(--fg-2); }
-  .note-select-wrap select {
+  .note-select-wrap select, select.note-select {
     background: var(--bg-2);
     color: var(--amber);
     border: 1px solid var(--grid);
@@ -195,7 +195,8 @@
     padding: 2px 4px;
     cursor: pointer;
   }
-  .note-select-wrap select:focus { outline: none; border-color: var(--amber); }
+  .note-select-wrap select:focus, select.note-select:focus { outline: none; border-color: var(--amber); }
+  select.note-select option:disabled { color: var(--fg-2); }
 
   .file-info {
     display: flex;
