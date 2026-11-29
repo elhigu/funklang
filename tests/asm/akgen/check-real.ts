@@ -10,6 +10,7 @@ import { emitAkGenerate } from '../../../src/asm/akgen';
 import { assembleM68k } from '../../../src/asm/vasm';
 import { corpusDir, loctroFixture, v15VerificationDir, v15FormatFixturesDir } from '../../../tools/external-paths';
 import { usesAdpcm } from '../../../src/patch/queries';
+import { tryParseBytebeat, compactFormula } from '../../../src/dsp/bytebeat';
 
 const REAL = join(import.meta.dirname, '..', '..', '..', 'groundtruth', 'corpus', 'real');
 const akpIn = (dir: string): string[] =>
@@ -26,10 +27,19 @@ async function main() {
   for (const f of files) {
     const name = f.split('/').pop()!;
     const patch = parseAkp(new Uint8Array(readFileSync(f)));
-    // Not ported yet: samplemixer / bytebeat (Phase 3), the ADPCM import path (Phase 4).
-    const later = patch.instruments.some((i) => i.slots.some((s) => s.fn === 25 || s.fn === 26)) ? 'ops 25/26 (Phase 3)'
-      : patch.importedSamples.some((_, k) => usesAdpcm(patch, k)) ? 'ADPCM imports (Phase 4)' : '';
+    // Not ported yet: the ADPCM import path (Phase 4).
+    const later = patch.importedSamples.some((_, k) => usesAdpcm(patch, k)) ? 'ADPCM imports (Phase 4)' : '';
     if (later) { skipped.push(`${name}: ${later}`); continue; }
+    // A bytebeat formula aklang2asm cannot parse: 1.23 exits with an error; so must the port.
+    const badFormula = patch.instruments.some((i) => i.slots.some((s) => s.fn === 26 && s.outVar !== 0 && !tryParseBytebeat(compactFormula(s.formula)).ok));
+    if (badFormula) {
+      let threw = false;
+      try { emitAkGenerate(patch); } catch { threw = true; }
+      const oracle = await asmBinFromPatch(patch);
+      if (threw && !oracle.ok) matched++;
+      else problems.push(`${name}: bad bytebeat formula — emitter ${threw ? 'refused' : 'accepted'}, oracle ${oracle.ok ? 'accepted' : 'refused'}`);
+      continue;
+    }
     let mineAsm: string;
     try { mineAsm = emitAkGenerate(patch).replace(/\r\n/g, '\n'); } catch (e) { problems.push(`${name}: emitter: ${(e as Error).message}`); continue; }
     const oracle = await asmBinFromPatch(patch);

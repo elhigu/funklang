@@ -367,8 +367,8 @@ internal static class Fixtures
             Ins(p, 17, "gain v3 feedback", 8000);
             Bytebeat(p, 17, 0, 1, 0, "t>>2^t>>5"); p.arraygain[17, 0] = 3;
             Op(p, 17, 1, 8, 3, gain: 0, gainVal: 128, val1: 0, val2: 0); p.arrayval1value[17, 1] = 30; p.arrayval2value[17, 1] = 0;
-            Ins(p, 18, "gain v4 const", 4000);
-            Op(p, 18, 0, 9, 4, val1: 0, val2: 0); p.arrayval2value[18, 0] = 0x0153; // add: v4 = 0x153 -> (byte) 0x53
+            Ins(p, 18, "gain v4 tri", 4000);
+            Op(p, 18, 0, 3, 4, freqVal: 37, gainVal: 128);
             Bytebeat(p, 18, 1, 1, 0, "t*3"); p.arraygain[18, 1] = 4;
             Ins(p, 19, "gain v1 self", 4000);
             Op(p, 19, 0, 4, 1, freqVal: 900, gainVal: 100);
