@@ -77,7 +77,7 @@ export function mountBreakdownModal(root: HTMLElement): BreakdownModal {
             <tr><td><strong>total .bin</strong></td><td class="num" id="bd-total">${spin}</td></tr>
             <tr><td>chip-RAM (resident)</td><td class="num">${fmtBytes(chip.residentTotal)}</td></tr>
             <tr><td>· generated samples</td><td class="num">${fmtBytes(chip.sampleBytes)}</td></tr>
-            <tr><td>· imported samples</td><td class="num">${fmtBytes(chip.importBytes)}</td></tr>
+            <tr><td>· imported samples (ADPCM counts half)</td><td class="num">${fmtBytes(chip.importBytes)}</td></tr>
             <tr><td>· empty module</td><td class="num">${fmtBytes(chip.modBytes)}</td></tr>
           </table>
         </section>

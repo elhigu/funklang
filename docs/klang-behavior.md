@@ -76,6 +76,7 @@ Derived: `FINAL_LOOP_REPEATS = 2` in [funklang/src/ui/app.ts](../src/ui/app.ts).
 
 Derived:
 - `imported` (op 20, Klang docs call it "imported sample") is shown in the op-picker but disabled (`unsupported: true`).
+  *Superseded 2026-11-29: the SAMPLES library fills the import slots and op 20 is supported (see below).*
 - `vocoder` (op 24) IS in `OP_DEFS` so the picker can show it for existing patches, but it's marked `unsupported: true` and disabled. Klang's `synthnodes.h` has no codegen case for it either — funklang's engine no-ops the slot.
 
 ## 2026-06-10 — Forward variable references are feedback loops
@@ -171,3 +172,43 @@ Enforced by [src/patch/validation.ts](../src/patch/validation.ts) (`slotError`),
 [src/patch/clone-graph.ts](../src/patch/clone-graph.ts) (`slotSources`),
 [src/patch/model.ts](../src/patch/model.ts) (`moveInstrument`) and
 [src/schema/op-metadata.ts](../src/schema/op-metadata.ts) (`notInPicker`, insert / op-change defaults).
+
+## 2026-11-29 — Sample library (SAMPLES popup) and ADPCM
+
+User, 2026-11-29: *"sample library should be implemented … as a popup window
+from menu so that it works ok also in mobile devices"*; upload *"wav, raw, mp3 or
+basically any encoded audio and trimming it before saving"*; *"take either left,
+right or mixed … space / play button should playback the trimmed area"*; *"allow
+to select speed up if necessary to tune the sample rate … slowdown is also fine
+if the original samplerate is over 16k"*.
+
+Derived:
+- **SAMPLES** (top menu) is a popup listing the 12 import slots (name, length,
+  ADPCM, stored bytes) and the budget used / 32767 bytes; an ADPCM slot counts
+  (n + 1) / 2 bytes (V1.5 `TotalStoredImportLength`). A total above 32767 is
+  shown red, as in V1.5 (V1.5 does not block it either).
+- **Load**: a WAV is parsed like V1.5 `Wav.Read` at its own rate; `.raw` is
+  8-bit signed as-is (taken at the C-3 rate); anything else goes through the
+  browser's `decodeAudioData` (at the file's rate when its MP3 / OGG / FLAC header
+  tells it, else 48 kHz); a file the browser cannot decode is RAW when it fits in
+  65535 bytes (V1.5 treats every non-WAV file as raw).
+- **Channel**: left, right, or mixed = the mean of all channels (V1.5's mix).
+- **Rate**: default 16574 Hz (original pitch at C-3); 2000 Hz … max(16574, the
+  file's rate). Windowed-sinc resampling; at the file's own rate nothing is
+  resampled, so a WAV imported at its own rate, mixed, is byte-identical to V1.5's
+  import. 8-bit conversion is V1.5 `To8Bit` (round half away from zero, clamp).
+- **Trim**: start / end handles in the wave view (and number fields); the
+  selection is ≥ 2 samples, always even, ≤ min(65535, what the budget leaves for
+  the slot, ADPCM counting half) — the handles stop there.
+- **Space / ▶** play the trimmed part at the C-3 rate, 8-bit, ADPCM-decoded when
+  ADPCM is on. **Save** stores it in the selected slot with the typed name (a
+  name another slot uses gets a number — V1.5 `RenameImport` refuses duplicates);
+  **✕** clears a slot (V1.5 `ClearImport`); the row box toggles ADPCM.
+- An ADPCM slot plays its ADPCM round trip (V1.5 `Renderer.PrepareImports`); the
+  patch keeps the 8-bit data. The imported-sample op (20) is in the picker.
+
+Enforced by [src/ui/sample-import.ts](../src/ui/sample-import.ts),
+[src/ui/sample-library-modal.ts](../src/ui/sample-library-modal.ts),
+[src/patch/queries.ts](../src/patch/queries.ts) (`maxImportLength`),
+[src/patch/model.ts](../src/patch/model.ts) (`setImport`) and
+[src/dsp/adpcm.ts](../src/dsp/adpcm.ts).

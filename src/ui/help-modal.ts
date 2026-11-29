@@ -69,7 +69,7 @@ export function helpOverlayHtml(): string {
               <tr><td>clone transpose</td><td>Playback speed of the cloned sample: −32768 = one octave down, 0 = original, 32767 = one octave up. Wire it to v1–v4 for pitch bends or vibrato</td></tr>
               <tr><td>loop_gen</td><td>Always pinned to the last slot; only one per instrument. The loop runs from its offset to the end; the offset can be anywhere (even, from 0) and starts at half the sample when the op is added. The end of the loop is crossfaded with the part before the offset (0 = no crossfade)</td></tr>
               <tr><td>mul const</td><td>Integer knob and the float sidecar share one value (val / 32767 ≈ −1..1)</td></tr>
-              <tr><td>imported (sample)</td><td>Plays one of the patch's 12 import slots (AmigaKlang V1.5; an empty slot reads <em>(empty)</em>). An import flagged ADPCM in V1.5 plays its 8-bit original here until ADPCM is supported</td></tr>
+              <tr><td>imported (sample)</td><td>Plays one of the patch's 12 import slots (AmigaKlang V1.5; an empty slot reads <em>(empty)</em>) — fill them from <strong>SAMPLES</strong> in the top menu. An import flagged ADPCM plays its 4-bit ADPCM-decoded sound, like V1.5 on the Amiga</td></tr>
               <tr><td>bytebeat</td><td>AmigaKlang V1.5's Bytebeat: a formula over the sample number t makes the sound (the low byte is the sample). Type it in the formula box and press <kbd>Enter</kbd> (or click away) to apply, <kbd>Esc</kbd> reverts; or pick one of V1.5's examples. Numbers 0–65535 or <code>0x..</code>, C operators <code>* / % + - &lt;&lt; &gt;&gt; &lt; &lt;= &gt; &gt;= == != &amp; ^ | &amp;&amp; || ?:</code> and unary <code>- ~ !</code>; unsigned 16 bit (overflow wraps, x/0 = 0, shifts by 16 or more give 0), at most 120 characters. A formula that doesn't parse shows its error under the box, the slot is silent and the instrument turns red. A new bytebeat starts with <code>t*(t&gt;&gt;5|t&gt;&gt;8)</code> at gain 128; changing the op away from bytebeat drops the formula</td></tr>
               <tr><td>samplemixer</td><td>AmigaKlang V1.5's Sample Mixer plays the patterns of a loaded V1.5 patch (4 tracks of earlier instruments, each note one-shot, pitch relative to C-3). funklang has no pattern editor, so the op is not in the picker; the slot shows its pattern number read-only, with its speed, length in samples and the instruments it plays</td></tr>
               <tr><td>⋯ menu (header)</td><td>IMPORT / EXPORT <code>.aki</code> + REMOVE for the active instrument</td></tr>
@@ -92,6 +92,17 @@ export function helpOverlayHtml(): string {
               <tr><td><kbd>?</kbd> or <kbd>Esc</kbd></td><td>Toggle / close this help</td></tr>
             </tbody></table>
 
+            <h3>SAMPLES (sample library)</h3>
+            <table class="help-kbd"><tbody>
+              <tr><td>The list</td><td>The patch's 12 import slots: name, length, ADPCM and the bytes each takes. All of them share AmigaKlang V1.5's <strong>32767-byte</strong> budget (shown red when over); an <strong>ADPCM</strong> slot is stored 4-bit and counts half — the patch keeps the 8-bit sample, the Amiga decodes it (a little noisier). ▶ plays a slot, ✕ clears it, the box toggles ADPCM. Click a row to pick the slot to load into</td></tr>
+              <tr><td>LOAD SOUND…</td><td>Any audio your browser can decode (WAV, MP3, OGG, FLAC, M4A …) or a RAW file (8-bit signed, as V1.5). A WAV is read like V1.5 at its own rate</td></tr>
+              <tr><td>channel</td><td>left, right or mixed (the average of all channels, like V1.5)</td></tr>
+              <tr><td>rate</td><td>The rate the sample is stored at. <strong>16574 Hz</strong> (C-3) plays it at its original pitch at C-3; a lower rate takes fewer bytes and plays faster / higher; a higher one (up to the file's own rate, when that is above 16 kHz) plays slower / lower. The resulting speed at C-3 is shown next to it</td></tr>
+              <tr><td>Trim</td><td>Drag the start and end handles of the band in the wave view (one finger on a phone; two fingers zoom / pan; the wheel zooms), or type start / end. The selection is at least 2 samples, always even, and at most what the budget leaves for this slot (and 65535) — the handles stop there</td></tr>
+              <tr><td><kbd>Space</kbd> / ▶ PLAY</td><td>Play the trimmed part as the Amiga will: 8-bit at the C-3 rate, ADPCM-decoded when ADPCM is on</td></tr>
+              <tr><td>SAVE TO SLOT n</td><td>Store the trimmed part in the slot with the name typed (a name another slot uses gets a number); undo with <kbd>Ctrl</kbd>+<kbd>Z</kbd>. <kbd>Esc</kbd> closes the popup</td></tr>
+            </tbody></table>
+
             <h3>Size &amp; EXPORT</h3>
             <p>The footer shows the patch's <strong>exact</strong> exported <code>.bin</code>
             size in bytes (<span class="size-raw">amber</span>), and after <code>→</code> the
@@ -103,7 +114,9 @@ export function helpOverlayHtml(): string {
             picker shows each op's exact size delta. <strong>EXPORT</strong> (top menu)
             downloads the <code>.asm</code>, the exact <code>.bin</code>, and
             a <code>.mod</code> (every instrument's rendered sample baked into an empty
-            ProTracker module, ready to load in a tracker). Patches the generator can't build
+            ProTracker module, ready to load in a tracker) and, when the patch has imported
+            samples, <code>Isamp.raw</code> — the sample data the <code>.bin</code> reads
+            through <code>a2</code> (AmigaKlang V1.5's file). Patches the generator can't build
             (e.g. a required input left unwired) read <em>size unavailable</em>. Like
             AmigaKlang V1.5, EXPORT lists the errors instead of the <code>.asm</code> /
             <code>.bin</code> while a bytebeat formula doesn't parse or a Sample Mixer names an

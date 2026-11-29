@@ -1255,6 +1255,10 @@ export function cloneTranspose(st: AkGenState, output: string, inputs: string[],
 export function importedSample(st: AkGenState, output: string, inputs: string[]): string {
   const newValue = remapVarToRegisterOrImmediate(output);
   const instanceOffset = getInstanceOffset(inputs[1]!, 4);
+  const num = parseInt(inputs[1]!, 10);
+  if (num < st.externalSampleAdpcm.length && st.externalSampleAdpcm[num]) {
+    return importedSampleAdpcm(st, newValue, instanceOffset);
+  }
   let empty = '';
   empty += '\t\t\t\tmoveq\t#0,@OR\n';
   empty += '\t\t\t\tcmp.l\tAK_ExtSmpLen+@BS(a5),d7\n';
@@ -1264,6 +1268,29 @@ export function importedSample(st: AkGenState, output: string, inputs: string[])
   empty = empty + '.NoCloneIS_' + st.localLabel + '\n';
   empty = empty.replaceAll('@OR', newValue);
   return empty.replaceAll('@BS', instanceOffset);
+}
+
+/** aklang2asm 1.23 ImportedSampleAdpcm (label `.NoAdpcmIS_`): decodes the slot
+ *  sequentially through `AK_AdpcmNext`, with the decoder state (value, step) in
+ *  one word-instance pair; 8-bit output keeps only the high byte. */
+function importedSampleAdpcm(st: AkGenState, outReg: string, basesample: string): string {
+  const num = st.currentWordInstance * 2;
+  st.usedAdpcm = true;
+  let empty = '';
+  empty += '\t\t\t\tmoveq\t#0,@OR\n';
+  empty += '\t\t\t\tcmp.l\tAK_ExtSmpLen+@BS(a5),d7\n';
+  empty = empty + '\t\t\t\tbge.s\t.NoAdpcmIS_' + st.localLabel + '\n';
+  empty += '\t\t\t\tmove.l\tAK_ExtSmpAddr+@BS(a5),a4\n';
+  empty += '\t\t\t\tlea\t\tAK_OpInstance+@IN(a5),a6\n';
+  empty += '\t\t\t\tbsr\t\tAK_AdpcmNext\n';
+  empty += '\t\t\t\tmove.w\td6,@OR\n';
+  empty += '\t\t\t\tclr.b\t@OR\n'; // 1.23 skips this for -16 (wide), which funklang does not emit
+  empty = empty + '.NoAdpcmIS_' + st.localLabel + '\n';
+  empty = empty.replaceAll('@OR', outReg);
+  empty = empty.replaceAll('@BS', basesample);
+  empty = empty.replaceAll('@IN', String(num));
+  st.currentWordInstance += 2;
+  return empty;
 }
 
 /**

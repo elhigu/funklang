@@ -12,7 +12,7 @@ export const hasRefrenderV15 = (): boolean => existsSync(DLL) && dotnetBin() !==
 
 const cache = new Map<string, Buffer>();
 
-function run(mode: 'render' | 'wide' | 'script' | 'save', akpPath: string): Buffer {
+function run(mode: 'render' | 'wide' | 'script' | 'save' | 'isamp', akpPath: string): Buffer {
   const key = `${mode}\0${akpPath}`;
   const hit = cache.get(key);
   if (hit) return hit;
@@ -59,6 +59,61 @@ export function refScriptV15(akpPath: string): string {
 /** The .akp bytes AmigaKlang V1.5 writes after loading `akpPath` (load → save). */
 export function refSaveV15(akpPath: string): Uint8Array {
   return new Uint8Array(run('save', akpPath));
+}
+
+/** V1.5 `ExeCreator.BuildImportedSamples` — the `Isamp.raw` bytes the exe embeds for `akpPath`. */
+export function refIsampV15(akpPath: string): Uint8Array {
+  return new Uint8Array(run('isamp', akpPath));
+}
+
+/** V1.5 `Wav.Read(file).Data`: what V1.5's *Import sample* stores for a WAV file. */
+export function refWavV15(wavPath: string): Int8Array {
+  const out = execFileSync(dotnetBin()!, [DLL, 'wav', wavPath], {
+    maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' },
+  });
+  return new Int8Array(out.buffer, out.byteOffset, out.length).slice();
+}
+
+/** One input as the REAL V1.5 `Adpcm` codes it (`RefRenderV15 adpcm`). */
+export interface RefAdpcm {
+  /** `Adpcm.Encode(data, length)`: (length + 1) / 2 packed bytes, high nibble first. */
+  packed: Uint8Array;
+  /** `Adpcm.Decode(packed, length)`: the 8-bit samples the renderer plays. */
+  decoded: Int8Array;
+  /** `Adpcm.DecodeWide(packed, length)`: the 16-bit decoder values. */
+  wide: Int16Array;
+}
+
+/** V1.5 `Adpcm.Encode` / `Decode` / `DecodeWide` for each 8-bit input. */
+export function refAdpcmV15(inputs: readonly Int8Array[]): RefAdpcm[] {
+  const dir = mkdtempSync(join(tmpdir(), 'funklang-adpcm-'));
+  const path = join(dir, 'cases.bin');
+  const total = inputs.reduce((n, d) => n + 4 + d.length, 4);
+  const inBuf = Buffer.alloc(total);
+  let o = 0;
+  inBuf.writeInt32LE(inputs.length, o); o += 4;
+  for (const d of inputs) {
+    inBuf.writeInt32LE(d.length, o); o += 4;
+    Buffer.from(d.buffer, d.byteOffset, d.length).copy(inBuf, o); o += d.length;
+  }
+  writeFileSync(path, inBuf);
+  const buf = execFileSync(dotnetBin()!, [DLL, 'adpcm', path], {
+    maxBuffer: 1024 * 1024 * 1024,
+    env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' },
+  });
+  const out: RefAdpcm[] = [];
+  o = 0;
+  for (const d of inputs) {
+    const n = buf.readInt32LE(o); o += 4;
+    const packed = new Uint8Array(buf.subarray(o, o + n)).slice(); o += n;
+    const decoded = new Int8Array(buf.subarray(o, o + d.length)).slice(); o += d.length;
+    const wide = new Int16Array(d.length);
+    for (let i = 0; i < d.length; i++) wide[i] = buf.readInt16LE(o + 2 * i);
+    o += 2 * d.length;
+    out.push({ packed, decoded, wide });
+  }
+  return out;
 }
 
 /**

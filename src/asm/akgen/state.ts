@@ -41,6 +41,8 @@ export interface AkGenState {
   maxEnvdInstance: number;
 
   usedNoise: boolean;
+  /** An ADPCM imported_sample was emitted: append `AdpcmCode` (AK_AdpcmNext). */
+  usedAdpcm: boolean;
   useProgress: boolean;
   useFineProgress: boolean;
 }
@@ -83,6 +85,7 @@ export function newAkGenState(): AkGenState {
     externalSampleAdpcm: [],
     externalDeltaLength: 0,
     externalAdpcm: false,
+    usedAdpcm: false,
     externalSlots: 8,
     currentLargeBufferInstance: 0,
     maxLargeBufferInstance: 0,

@@ -130,6 +130,27 @@ function sampleMixer(): Patch {
   return p;
 }
 
+/** ADPCM imports (aklang2asm 1.23 `ImportedSampleAdpcm` / `AdpcmCode`, the per-slot
+ *  ext-address branch): `lens[k]` samples in slot k, ADPCM where `adpcm[k]`; instrument j
+ *  reads `reads[j]` (several reads in one instrument next to other word-instance ops). */
+function adpcmPatch(lens: number[], adpcm: boolean[], reads: number[][]): Patch {
+  const p = emptyPatch();
+  lens.forEach((n, k) => {
+    p.importedSamples[k]!.data = importData(n, k + 1);
+    p.importedSamples[k]!.adpcm = adpcm[k] ?? false;
+  });
+  reads.forEach((slots, j) => {
+    const ins = p.instruments[j]!;
+    ins.name = `adpcm${j + 1}`; ins.sampleLength = 1200;
+    ins.slots = slots.map((g, i) => ({ ...emptySlot(), fn: 20, outVar: 1 + (i % 4), gain: g }));
+    if (slots.length > 1) {
+      ins.slots.push({ ...emptySlot(), fn: 15, outVar: 1, val1: 1, freqVal: 40, val2Value: 30 });
+      ins.slots.push({ ...emptySlot(), fn: 9, outVar: 1, val1: 1, val2: 2 });
+    }
+  });
+  return p;
+}
+
 /** A patch as AmigaKlang would see it after loading it from a file. */
 const loaded = (p: Patch): Patch => parseAkp(serializeAkp(p));
 
@@ -141,5 +162,17 @@ export const AKGEN_CASES: { name: string; patch: () => Patch }[] = [
   { name: 'bytebeat_ops', patch: () => loaded(bytebeatOps()) },
   { name: 'bytebeat_gain', patch: () => loaded(bytebeatGain()) },
   { name: 'samplemixer', patch: () => loaded(sampleMixer()) },
+  // Delta and ADPCM slots interleaved (odd lengths, an empty flagged slot), two ADPCM reads + filter.
+  { name: 'adpcm_mixed', patch: () => loaded(adpcmPatch([300, 1001, 777, 2000, 0, 0], [false, true, false, true, true],
+    [[1], [3], [0, 1, 3, 2]])) },
+  // ADPCM only: no delta data, so no delta-conversion loop.
+  { name: 'adpcm_only', patch: () => loaded(adpcmPatch([0, 0, 4000, 0, 0, 0, 333], [false, false, true, false, false, false, true],
+    [[2], [6, 2]])) },
+  // 1, 2 and 3 samples; slots 9-12 (12 script lengths).
+  { name: 'adpcm_tiny', patch: () => loaded(adpcmPatch([1, 2, 3, 5, 0, 0, 0, 0, 9, 0, 0, 17],
+    [true, true, true, false, false, false, false, false, true, false, false, true], [[0, 1, 2, 3], [8], [11]])) },
+  // ADPCM data behind 40000 delta bytes: offsets >= 32768 (`move.l a2,a6 / add.l #off,a6`).
+  { name: 'adpcm_far', patch: () => loaded(adpcmPatch([40000, 3000, 0, 0, 0, 0, 0, 0, 0, 1200], [false, true, false, false, false, false, false, false, false, true],
+    [[1], [9], [0]])) },
   { name: 'real_ext_patch', patch: () => parseAkp(new Uint8Array(readFileSync(join(REAL, 'ext_patch.akp')))) },
 ];

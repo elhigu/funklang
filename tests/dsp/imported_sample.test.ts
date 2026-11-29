@@ -64,3 +64,20 @@ describe.skipIf(!oracleReady())('op imported_sample (code 20)', () => {
     expect(fp(js)).toEqual(fp(c));
   });
 });
+
+describe('op imported_sample — ADPCM slots (V1.5 Renderer.PrepareImports)', () => {
+  it('an ADPCM slot plays Decode(Encode(data)); the patch keeps the 8-bit data', async () => {
+    const { renderPatch } = await import('../../src/dsp/engine');
+    const { adpcmRoundTrip } = await import('../../src/dsp/adpcm');
+    const data = Int8Array.from({ length: 300 }, (_, i) => Math.round(Math.sin(i / 5) * 120));
+    const p = patchWithImport(3, data, 320);
+    const plain = renderPatch(p)[0]!.bytes;
+    expect([...plain.subarray(0, 300)]).toEqual([...data]);
+    p.importedSamples[3]!.adpcm = true;
+    const dec = adpcmRoundTrip(data);
+    const got = renderPatch(p)[0]!.bytes;
+    expect([...got.subarray(0, 300)]).toEqual([...dec]);
+    expect([...got.subarray(300)]).toEqual(new Array(20).fill(0));
+    expect([...p.importedSamples[3]!.data]).toEqual([...data]);
+  });
+});

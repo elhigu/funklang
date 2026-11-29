@@ -397,8 +397,7 @@ export const OP_DEFS: ReadonlyArray<OpDef> = [
   //   ONE param: import index, stored in `gain`. No other slot fields used.
   {
     code: 20, name: 'imported', category: 'cross',
-    description: 'Plays an externally imported sample. NOT YET IMPLEMENTED in funklang.',
-    unsupported: true,
+    description: 'Plays one of the patch\'s 12 imported samples (fill them from SAMPLES in the top menu).',
     params: [
       { field: 'gain', type: { kind: 'sample-ref', label: 'sample' } },
     ],

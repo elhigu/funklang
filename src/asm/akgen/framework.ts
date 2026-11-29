@@ -17,6 +17,55 @@ export interface ParsedInstrument {
 /** Hook that emits the body of one op statement. */
 export type DispatchHook = (st: AkGenState, stmt: string) => string;
 
+/** aklang2asm 1.23 AdpcmCode: `AK_AdpcmNext`, the decoder step for an ADPCM
+ *  imported sample (state at a6: value, step - 127), appended after
+ *  `AK_ResetVars` when an ADPCM import is read. */
+function adpcmCode(): string {
+  return 'AK_AdpcmNext:\n' +
+    '\t\t\t\tmove.l\td7,d4\n' +
+    '\t\t\t\tlsr.l\t#1,d4\n' +
+    '\t\t\t\tmove.b\t(a4,d4.l),d4\n' +
+    '\t\t\t\tbtst\t#0,d7\n' +
+    '\t\t\t\tbne.s\t.AdpcmLo\n' +
+    '\t\t\t\tlsr.b\t#4,d4\n' +
+    '.AdpcmLo\t\tmoveq\t#7,d6\n' +
+    '\t\t\t\tand.w\td4,d6\n' +
+    '\t\t\t\tmove.w\t2(a6),d5\n' +
+    '\t\t\t\tadd.w\t#127,d5\n' +
+    '\t\t\t\tadd.w\td6,d6\n' +
+    '\t\t\t\taddq.w\t#1,d6\n' +
+    '\t\t\t\tmulu\td5,d6\n' +
+    '\t\t\t\tlsr.l\t#3,d6\n' +
+    '\t\t\t\tbtst\t#3,d4\n' +
+    '\t\t\t\tbeq.s\t.AdpcmPos\n' +
+    '\t\t\t\tneg.l\td6\n' +
+    '.AdpcmPos\t\tmove.w\t(a6),a4\n' +
+    '\t\t\t\tadd.l\ta4,d6\n' +
+    '\t\t\t\tcmp.l\t#32767,d6\n' +
+    '\t\t\t\tble.s\t.AdpcmNoMax\n' +
+    '\t\t\t\tmove.w\t#32767,d6\n' +
+    '\t\t\t\tbra.s\t.AdpcmValue\n' +
+    '.AdpcmNoMax\t\tcmp.l\t#-32768,d6\n' +
+    '\t\t\t\tbge.s\t.AdpcmValue\n' +
+    '\t\t\t\tmove.w\t#-32768,d6\n' +
+    '.AdpcmValue\t\tmove.w\td6,(a6)\n' +
+    '\t\t\t\tand.w\t#7,d4\n' +
+    '\t\t\t\tmove.b\t.AdpcmSteps(pc,d4.w),d4\n' +
+    '\t\t\t\tmulu\td4,d5\n' +
+    '\t\t\t\tlsr.l\t#6,d5\n' +
+    '\t\t\t\tcmp.l\t#24576,d5\n' +
+    '\t\t\t\tbls.s\t.AdpcmNoStepMax\n' +
+    '\t\t\t\tmove.w\t#24576,d5\n' +
+    '.AdpcmNoStepMax\tcmp.w\t#127,d5\n' +
+    '\t\t\t\tbhs.s\t.AdpcmStepOk\n' +
+    '\t\t\t\tmoveq\t#127,d5\n' +
+    '.AdpcmStepOk\tsub.w\t#127,d5\n' +
+    '\t\t\t\tmove.w\td5,2(a6)\n' +
+    '\t\t\t\trts\n' +
+    '.AdpcmSteps\t\tdc.b\t57,57,57,57,77,102,128,153\n' +
+    '\n';
+}
+
 /** Program.cs ClearVarsCode 1784 (label `AK_ResetVars`). */
 function clearVarsCode(st: AkGenState): string {
   let empty = '';
@@ -228,20 +277,39 @@ export function emitFramework(
   empty += '.SmpAdrLoop\t\tmove.l\td0,(a4)+\n';
   empty += '\t\t\t\tadd.l\t(a6)+,d0\n';
   empty += '\t\t\t\tdbra\td7,.SmpAdrLoop\n';
-  // TODO(Phase 4): with an ADPCM external sample (`st.externalAdpcm`) 1.23
-  // emits per-slot `lea <offset>(a2),a6 / move.l a6,AK_ExtSmpAddr+<4k>(a5)`
-  // instead of this loop, and `move.w #<delta>-1,d7` in the delta loop. Until
-  // ADPCM lands, such a patch gets the plain-import code below.
-  empty += '\t\t\t\tmove.l\ta2,d0\n';
-  empty += '\t\t\t\tmoveq\t#' + st.externalSlots + '-1,d7\n';
-  empty += '.ExtSmpAdrLoop\tmove.l\td0,(a4)+\n';
-  empty += '\t\t\t\tadd.l\t(a6)+,d0\n';
-  empty += '\t\t\t\tdbra\td7,.ExtSmpAdrLoop\n';
+  if (!st.externalAdpcm) {
+    empty += '\t\t\t\tmove.l\ta2,d0\n';
+    empty += '\t\t\t\tmoveq\t#' + st.externalSlots + '-1,d7\n';
+    empty += '.ExtSmpAdrLoop\tmove.l\td0,(a4)+\n';
+    empty += '\t\t\t\tadd.l\t(a6)+,d0\n';
+    empty += '\t\t\t\tdbra\td7,.ExtSmpAdrLoop\n';
+  } else {
+    // Main 355-383: the external data is the delta-coded slots first, then the
+    // ADPCM blobs, so each used slot gets its own address.
+    let deltaOff = 0;
+    let adpcmOff = st.externalDeltaLength;
+    for (let k = 0; k < st.externalSampleLengthInt.length; k++) {
+      const n = st.externalSampleLengthInt[k]!;
+      if (n === 0) continue;
+      const off = st.externalSampleAdpcm[k] ? adpcmOff : deltaOff;
+      if (st.externalSampleAdpcm[k]) adpcmOff += Math.trunc((n + 1) / 2);
+      else deltaOff += n;
+      if (off < 32768) {
+        empty += '\t\t\t\tlea\t\t' + off + '(a2),a6\n';
+      } else {
+        empty += '\t\t\t\tmove.l\ta2,a6\n';
+        empty += '\t\t\t\tadd.l\t#' + off + ',a6\n';
+      }
+      empty += '\t\t\t\tmove.l\ta6,AK_ExtSmpAddr+' + k * 4 + '(a5)\n';
+    }
+  }
   empty += '\n';
   if (st.externalDeltaLength > 0) {
     empty += '\t\t\t\t; Convert external samples from stored deltas\n';
     empty += '\t\t\t\tmove.l\ta2,a6\n';
-    empty += '\t\t\t\tmove.w\t#AK_EXT_SMP_LEN-1,d7\n';
+    empty += st.externalAdpcm
+      ? '\t\t\t\tmove.w\t#' + st.externalDeltaLength + '-1,d7\n'
+      : '\t\t\t\tmove.w\t#AK_EXT_SMP_LEN-1,d7\n';
     empty += '\t\t\t\tmoveq\t#0,d0\n';
     empty += '.DeltaLoop\t\tadd.b\t(a6),d0\n';
     empty += '\t\t\t\tmove.b\td0,(a6)+\n';
@@ -383,6 +451,10 @@ export function emitFramework(
   empty += dividerCode();
   empty += '\n';
   empty += clearVarsCode(st);
+  if (st.usedAdpcm) {
+    empty += '\n';
+    empty += adpcmCode();
+  }
   empty += '\n';
   empty += dividerCode();
   empty += '\n';

@@ -232,16 +232,45 @@ reviewed as part of the PR.
     picker. Its slot shows its pattern number read-only. Instrument reordering
     re-points pattern instrument references the way V1.5 does.
 
-### 4. Imports: the import screen and ADPCM
-- 12 import slots: load WAV (PCM 8–32-bit or float, mono or stereo mixed down,
-  **no resampling**) or RAW (8-bit signed), up to 65535 samples per slot; rename;
-  clear.
-- Total exe budget of 32767 bytes, with ADPCM slots counting half.
-- Per-slot **ADPCM** toggle: Yamaha-style 4-bit encoder/decoder per `Adpcm.cs`.
-  The preview plays the decoded sample, and the patch keeps the 8-bit original.
-- akgen `ImportedSampleAdpcm` / `AdpcmCode` and the `Isamp.raw`-equivalent
-  data layout (delta samples first, then the ADPCM blobs), byte-exact.
-- This retires the README's "no sample-import UI" limitation.
+### 4. Imports: the sample library and ADPCM
+
+**Sample library** (user, 2026-11-29: "sample library should be implemented …
+as a popup window from menu so that it works ok also in mobile devices"; upload
+"wav, raw, mp3 or basically any encoded audio and trimming it before saving";
+"take either left, right or mixed … space / play button should playback the
+trimmed area"; "allow to select speed up if necessary to tune the sample rate …
+slowdown is also fine if the original samplerate is over 16k").
+
+- **SAMPLES** in the top menu opens a popup (same modal pattern as EXPORT / HELP,
+  usable on a phone) listing the 12 import slots: name, length, ADPCM flag, and
+  the import budget (used / 32767 bytes, ADPCM counts half).
+- **Load** any audio the browser can decode (`decodeAudioData`: WAV, MP3, OGG,
+  FLAC, M4A …) or RAW (8-bit signed, as V1.5).
+- **Channel:** left, right or mixed (mono average) for multi-channel sources.
+- **Rate:** the decoded audio is resampled to a chosen target rate before it is
+  stored. Default 16574 Hz (the C-3 rate: the sample plays at its original pitch
+  at C-3). The user can speed it up (lower target rate → fewer bytes, higher
+  pitch at C-3) or, when the source is above 16 kHz, slow it down (higher target
+  rate, up to the source rate; storing at the source rate = V1.5's
+  no-resampling import). The popup shows the resulting pitch / speed at C-3.
+- **Trim** in funklang's existing wave view (zoom, pan, drag handles) with a
+  start and an end handle. The selection is clamped: minimum 2 samples (even),
+  maximum min(65535, what is left of the 32767-byte budget for this slot, ADPCM
+  counting half) — the handles stop at the limits.
+- **Space / ▶** plays the trimmed area as the Amiga will (8-bit, at the C-3 rate,
+  ADPCM-decoded when ADPCM is on).
+- **Save** writes the trimmed 8-bit data to the chosen slot with an editable
+  name; **Clear** empties a slot; **ADPCM** toggles 4-bit storage (the patch keeps
+  the 8-bit data, as V1.5).
+- The imported-sample op (20) leaves "unsupported" and offers slots 1–12.
+
+**ADPCM** (V1.5 `Adpcm.cs`, aklang2asm 1.23 `ImportedSampleAdpcm` / `AdpcmCode`):
+- Yamaha-style 4-bit encoder/decoder per `Adpcm.cs`; the renderer plays the
+  decoded data (bit-exact vs V1.5), the 16-bit path uses `DecodeWide`.
+- akgen: the ADPCM ext-address branch in `Main`, `ImportedSampleAdpcm`,
+  `AdpcmCode`, the `Isamp`-equivalent layout (delta samples first, then the ADPCM
+  blobs) — byte-exact (text + bytes).
+- Size readout / budget count ADPCM imports at half size.
 
 ### 5. Exports
 - **WAV:** the current instrument, and all used instruments, as 8-bit mono at

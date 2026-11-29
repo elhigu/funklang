@@ -40,8 +40,36 @@ Progress reporting is controlled by two `equ`s emitted into the asm:
 
 Also emitted as `equ`s for buffer sizing: `AK_FINE_PROGRESS_LEN`, `AK_SMP_LEN`
 (total bytes of all 31 internal samples), `AK_EXT_SMP_LEN` (external samples).
-External samples are stored as deltas and decoded in-place at the start of
-`AK_Generate`.
+
+### The external sample data (`Isamp.raw`)
+
+The imported samples are **not** inside the `.bin`; `a2` must point at them. The
+EXPORT panel offers them as **`Isamp.raw`** (only when the patch has imports) —
+the same bytes AmigaKlang V1.5 writes for its exe build
+(`ExeCreator.BuildImportedSamples`), `AK_EXT_SMP_LEN` bytes long:
+
+1. every **non-ADPCM** import, in slot order (1–12), **delta-coded** with one
+   running delta across all of them (`out[i] = s[i] − s[i−1]`, mod 256, starting
+   from 0). `AK_Generate` undoes this in place (`.DeltaLoop`), so the buffer must
+   be writable and is changed by the call;
+2. then every **ADPCM** import's packed data, in slot order: (n + 1) / 2 bytes,
+   two 4-bit nibbles per byte, high nibble first (V1.5 `Adpcm.Encode`). These are
+   decoded on the fly while rendering (`AK_AdpcmNext`), not in place.
+
+Without ADPCM imports, slot k's data starts at the sum of the lengths before it
+(the `.ExtSmpAdrLoop`); with any ADPCM import, aklang2asm 1.23 writes each used
+slot's offset into `AK_ExtSmpAddr` explicitly (`lea off(a2),a6`). The data need
+not be in chip RAM and can be freed once rendering is done:
+
+```
+        lea     samples,a0          ; AK_SMP_LEN bytes, chip RAM
+        lea     work,a1             ; AK_TMP_LEN bytes
+        lea     Isamp,a2            ; the external samples
+        lea     progress,a3
+        jsr     AK_Generate
+        ...
+Isamp:  incbin  "Isamp.raw"
+```
 
 ## How it's compiled (toolchain)
 

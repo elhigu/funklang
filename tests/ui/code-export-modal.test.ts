@@ -54,3 +54,42 @@ describe('code export modal · V1.5 CanExport', () => {
     expect(text).toContain('Instrument 03, slot 1: Formula: formula incomplete at 3.');
   });
 });
+
+describe('code export modal · external sample data (Isamp.raw)', () => {
+  let root: HTMLElement;
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    root = document.createElement('div');
+    document.body.appendChild(root);
+  });
+
+  it('has no Isamp.raw download when the patch has no imports', () => {
+    const modal = mountCodeExportModal(root);
+    modal.open(emptyPatch());
+    expect(root.querySelector('#dl-isamp')).toBeNull();
+  });
+
+  it('offers Isamp.raw (the a2 data, V1.5 BuildImportedSamples) with its stored size when imports hold data', () => {
+    const p = emptyPatch();
+    p.importedSamples[0]!.data = new Int8Array(100);
+    p.importedSamples[2]!.data = new Int8Array(51);
+    p.importedSamples[2]!.adpcm = true;
+    const created: Blob[] = [];
+    const origCreate = URL.createObjectURL;
+    URL.createObjectURL = ((b: Blob) => { created.push(b); return 'blob:x'; }) as typeof URL.createObjectURL;
+    URL.revokeObjectURL = (() => {}) as typeof URL.revokeObjectURL;
+    try {
+      const modal = mountCodeExportModal(root);
+      modal.open(p);
+      const btn = root.querySelector('#dl-isamp') as HTMLButtonElement;
+      expect(btn).not.toBeNull();
+      expect(btn.textContent).toContain('Isamp.raw');
+      expect(root.querySelector('.code-export-inner')!.textContent).toContain('126 bytes');
+      btn.click();
+      expect(created.length).toBe(1);
+      expect(created[0]!.size).toBe(126);
+    } finally {
+      URL.createObjectURL = origCreate;
+    }
+  });
+});
