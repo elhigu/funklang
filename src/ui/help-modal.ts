@@ -34,6 +34,7 @@ export function helpOverlayHtml(): string {
               <tr><td>Every edit</td><td>Auto-plays the selected output (always on)</td></tr>
               <tr><td><kbd>Space</kbd> / top-bar ▶</td><td>Replay the selected output on demand</td></tr>
               <tr><td>🔊 on a slot</td><td>Make that slot the playback output + audition it</td></tr>
+              <tr><td><kbd>Z</kbd>…<kbd>M</kbd>, <kbd>Q</kbd>…<kbd>P</kbd></td><td>Play the instrument at a note, like AmigaKlang's keyboard: the lower row (Z S X D C V G B H N J M , L . ; /) starts at C of the top bar's <strong>OCT</strong> (1–3), the upper row (Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P) one octave higher; <kbd>,</kbd> is C-3 at OCT 2. Notes stop at B-3. The note becomes the top bar's NOTE, so Space replays it. A loop-generator instrument loops while the key is held; anything else plays once. Not while typing in a field or with a popup open</td></tr>
             </tbody></table>
 
             <h3>Instruments (sidebar)</h3>

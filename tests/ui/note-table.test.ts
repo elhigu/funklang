@@ -34,15 +34,32 @@ describe('note-table (Klang-matching)', () => {
   });
 
   it("matches Klang's full octave-3 period table", () => {
-    // From Form1.calcsamplerate in the decompile.
+    // The period table (V1.00 Form1.calcsamplerate = V1.5 Paula.Periods); V1.5 truncates the rate.
     const expected: Array<[string, number]> = [
       ['C-3', 856], ['C#3', 808], ['D-3', 762], ['D#3', 720],
       ['E-3', 678], ['F-3', 640], ['F#3', 604], ['G-3', 570],
       ['G#3', 538], ['A-3', 508], ['A#3', 480], ['B-3', 453],
     ];
     for (const [name, period] of expected) {
-      const expectedHz = Math.round((7093789.2 / period) * 2);
+      const expectedHz = Math.trunc((7093789.2 / period) * 2);
       expect(noteRateHz(name)).toBe(expectedHz);
     }
+  });
+});
+
+describe('note-table — exactly AmigaKlang V1.5 Paula.Rate', () => {
+  // V1.5 Paula.Rate(semitone, octave): (int)(7093789.2 / (float)period * 2.0),
+  // then octave 1 → / 4 and octave 2 → / 2, integer division (truncation, not rounding).
+  const PERIODS = [856, 808, 762, 720, 678, 640, 604, 570, 538, 508, 480, 453];
+  const paulaRate = (n: number): number => {
+    let r = Math.trunc((7093789.2 / Math.fround(PERIODS[n % 12]!)) * 2);
+    const oct = Math.floor(n / 12) + 1;
+    if (oct === 1) r = Math.trunc(r / 4);
+    if (oct === 2) r = Math.trunc(r / 2);
+    return r;
+  };
+  it('every note C-1 … B-3', () => {
+    expect(NOTE_LIST.map((n) => noteRateHz(n))).toEqual(NOTE_LIST.map((_, i) => paulaRate(i)));
+    expect(noteRateHz('C-1')).toBe(4143); // was 4144 when rounded
   });
 });
