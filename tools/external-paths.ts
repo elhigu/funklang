@@ -1,13 +1,12 @@
 // Central resolver for funklang's *external* sibling-project dependencies.
 //
-// funklang is developed as a sibling of the original AmigaKlang projects under
-// a shared parent dir (e.g. ~/projects/AMIGA/). These artifacts are NOT part of
+// funklang is developed as a sibling of the AmigaKlang V1.5 release under a
+// shared parent dir (e.g. ~/projects/AMIGA/). These artifacts are NOT part of
 // this repo:
-//   - the `.akp` patch corpus (AmigaKlang/examples/patches),
-//   - the original C# sources used as codegen oracles (AmigaKlang, AKlang2ASM),
-//   - the gitignored `exe_creator` m68k toolchain — the C `synthnodes.h` DSP
-//     oracle + the prebuilt `aklang2asm.exe` — extracted from the AmigaKlangGUI
-//     v1.00 release zip.
+//   - the V1.5 release (its `examples/patches` are the `.akp` corpus, its
+//     `exe_creator/aklang2asm.exe` 1.23 is the asm oracle),
+//   - the V1.5 `AmigaKlang.Core.dll` the audio / script / save oracle drives,
+//   - the `loctro5` fixture and the out-of-tree oracle scratch.
 //
 // Each path below resolves to a sibling-relative default but can be overridden
 // with an env var, so the tree can be relocated without editing code. Consumers
@@ -24,26 +23,13 @@ const env = (k: string): string | undefined => {
   return v && v.length > 0 ? v : undefined;
 };
 
-/** Original AmigaKlang GUI source repo (Form1.cs codegen oracle, example patches). */
-export const amigaKlangDir = (): string => env('AMIGAKLANG_DIR') ?? join(SIBLINGS, 'AmigaKlang');
-
-/** Aklang2Asm converter source repo (Program.cs codegen oracle). */
-export const aklang2asmDir = (): string => env('AKLANG2ASM_DIR') ?? join(SIBLINGS, 'AKlang2ASM');
-
-/** The gitignored exe_creator toolchain extracted from the v1.00 release zip
- *  (C `synthnodes.h` DSP oracle + prebuilt `aklang2asm.exe`). */
-export const exeCreatorDir = (): string =>
-  env('AKLANG_EXE_CREATOR') ?? join(SIBLINGS, 'AmigaKlangGUI_V1-00', 'exe_creator');
-
-/** Prebuilt aklang2asm.exe (run under wine/mono by the asm harness). */
-export const aklang2asmExe = (): string => env('AKLANG2ASM_EXE') ?? join(exeCreatorDir(), 'aklang2asm.exe');
-
-/** The `.akp` patch corpus used by the parser + bit-exact suites. */
+/** The `.akp` patch corpus used by the parser + bit-exact suites: the V1.5
+ *  release's 17 example patches (byte-identical to V1.00's). */
 export const corpusDir = (): string =>
-  env('AKLANG_PATCHES_DIR') ?? join(amigaKlangDir(), 'examples', 'patches');
+  env('AKLANG_PATCHES_DIR') ?? join(SIBLINGS, 'AmigaKlang_2026-11', 'examples', 'patches');
 
-/** The chip-sample `loctro5` fixture (extra patch for parser + e2e tests).
- *  Ships loose in the v1.00 release root, not the example-patches corpus. */
+/** The chip-sample `loctro5` fixture (extra patch for parser + e2e tests), kept
+ *  in the old V1.00 folder with the user's own patches. */
 export const loctroFixture = (): string =>
   env('AKLANG_LOCTRO_FIXTURE') ?? join(SIBLINGS, 'AmigaKlangGUI_V1-00', 'loctro5 3 chippisamplea.akp');
 
@@ -54,7 +40,6 @@ export const groundtruthScratch = (): string =>
 
 export const hasCorpus = (): boolean => existsSync(corpusDir());
 export const hasLoctro = (): boolean => existsSync(loctroFixture());
-export const hasExeCreator = (): boolean => existsSync(exeCreatorDir());
 
 /** The AmigaKlang V1.5 release folder (examples, exe_creator with aklang2asm 1.23). */
 export const v15Dir = (): string => env('AKLANG_V15_DIR') ?? join(SIBLINGS, 'AmigaKlang_2026-11');
