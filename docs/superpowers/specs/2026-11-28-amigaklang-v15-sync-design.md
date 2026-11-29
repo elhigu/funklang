@@ -53,6 +53,9 @@ features, which do not change synth functionality, are ok to have."*
   sequencer"). Patterns load/save losslessly and the Sample Mixer *plays* them, but
   funklang offers no way to author patterns, so the Sample Mixer op is not offered in
   the op picker (an existing one shows and works).
+- **The C export is not a non-goal** (user, 2026-11-29): it is back on `main`,
+  updated to V1.5 (bit-exact when compiled); only the gcc/wine "Export Amiga
+  Binary" builder stays out.
 - **No Amiga `.exe` / test-exe builder and no bundled emulator** (user, 2026-11-29:
   running a downloaded file on an Amiga happens outside funklang). For by-ear
   verification funklang exports a **test `.mod`** instead (Phase 5).
@@ -136,7 +139,12 @@ vocoder is today. *(builder's call)*
 The `external-paths` tooling relocation plus the `.mod` export commit. This PR
 is independent of V1.5.
 
-### 0b. Move the C export off `main`
+### 0b. Move the C export off `main` (later reversed: see below)
+> **Superseded 2026-11-29.** The user asked for the C export back ("useful for
+> compiling functions to other platforms") with V1.5's semantics; it returned to
+> `main` as a funklang extra that renders V1.5's sound exactly when compiled
+> (plan `docs/superpowers/plans/2026-11-29-v15-c-export.md`, klang-behavior.md
+> 2026-11-29). The removal below is history.
 V1.5 removed the C generators and "Export Amiga Binary". Once the sound
 reference switches to V1.5, the C output would synthesise with V1.00 behaviour,
 which changes what the synth does. It therefore leaves `main` (applying the

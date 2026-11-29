@@ -73,4 +73,11 @@ describe('help-modal', () => {
     expect(intro.textContent).toMatch(/example/i);
     expect(intro.innerHTML).not.toContain('virgill1974/AmigaKlang');
   });
+
+  it('describes the C export (V1.5, bit-exact when compiled; the vocoder is refused)', () => {
+    const text = (root.querySelector('#help-overlay') as HTMLElement).textContent ?? '';
+    expect(text).toContain('EXPORT · C');
+    expect(text).toContain('synthnodes.h');
+    expect(text).toMatch(/vocoder/);
+  });
 });

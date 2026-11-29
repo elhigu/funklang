@@ -5,7 +5,10 @@
 // computed live), and download buttons for .asm / .bin / .mod — plus, when the
 // patch has imports, Isamp.raw (the external sample data AK_Generate's a2 points
 // at, V1.5 `ExeCreator.BuildImportedSamples`) — and V1.5's two other asm exports,
-// exemusic16.asm (aklang2asm -unz) and arcmusic.asm (-arm) — all client-side. Presentation only; pattern follows size-breakdown-modal.ts.
+// exemusic16.asm (aklang2asm -unz) and arcmusic.asm (-arm), and funklang's C export
+// (src/codegen/c-export.ts: the patch as portable C that renders V1.5's samples
+// exactly; a .zip with everything, or Inst.h alone) — all client-side. Presentation
+// only; pattern follows size-breakdown-modal.ts.
 // The "sample files" section (V1.5 "Save actual sample", "Export all WAVs", "Export
 // samples to amiga mod / XM") and funklang's test .mod live in export-samples.ts.
 import type { Patch } from '../patch/types';
@@ -17,6 +20,7 @@ import { fmtBytes } from './format';
 import { buildImportedSamples } from '../asm/isamp';
 import { IMPORT_BUDGET, totalStoredImportLength } from '../patch/queries';
 import { sampleExportsHtml, wireSampleExports } from './export-samples';
+import { cExportRefusal, cExportZip, emitCInst } from '../codegen/c-export';
 
 export interface CodeExportModal {
   /** `activeIdx`: the instrument "⬇ .wav" writes (the editor's current one). */
@@ -81,6 +85,13 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
               <button id="dl-asm-arm">⬇ arcmusic.asm (Archimedes)</button>
             </span>
           </div>
+          <div class="code-export-row">
+            <span>C (AmigaKlang V1.5): compiled with any C compiler it renders these exact samples</span>
+            <span class="code-export-actions">
+              <button id="dl-c-zip" title="Inst.h, Ilen.h, Iset.h, synthnodes.h, synth.c, a host main.c and Makefile (+ Isamp.raw)">⬇ C (.zip)</button>
+              <button id="dl-inst-h" title="The per-instrument statements alone (upstream's exe_creator layout)">⬇ Inst.h</button>
+            </span>
+          </div>
           ${isampLen > 0 ? `<div class="code-export-row">
             <span>external samples (a2): <strong>${isampLen} bytes</strong> — delta-coded imports, then ADPCM</span>
             <span class="code-export-actions"><button id="dl-isamp" title="The imported-sample data AK_Generate reads through a2 (AmigaKlang V1.5's Isamp.raw)">⬇ Isamp.raw</button></span>
@@ -110,6 +121,16 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
     };
     textExport('#dl-asm16', 'exemusic16.asm', 'aklang2asm -unz: 16-bit samples, one routine per instrument (Platon42\'s UNZ player)', emitAkGenerateUnz);
     textExport('#dl-asm-arm', 'arcmusic.asm', 'aklang2asm -arm: ARM code for the Acorn Archimedes (vasm), 8-bit samples', (p) => emitArmGenerate(p));
+    // C export: refused only for what it can't express (the vocoder); the reason is the tooltip.
+    const cRefusal = cExportRefusal(patch);
+    const cZipBtn = overlay.querySelector('#dl-c-zip') as HTMLButtonElement;
+    const instBtn = overlay.querySelector('#dl-inst-h') as HTMLButtonElement;
+    if (cRefusal) {
+      for (const b of [cZipBtn, instBtn]) { b.disabled = true; b.title = cRefusal; }
+    } else {
+      cZipBtn.addEventListener('click', () => download('exemusic-c.zip', cExportZip(patch), 'application/zip'));
+      instBtn.addEventListener('click', () => download('Inst.h', emitCInst(patch), 'text/plain'));
+    }
     // .mod / .xm / .wav are built on demand (they render the patch) so the modal opens fast.
     (overlay.querySelector('#dl-mod') as HTMLButtonElement).addEventListener('click', () => download('exemusic.mod', emitMod(patch), 'application/octet-stream'));
     wireSampleExports(overlay, patch, activeIdx);

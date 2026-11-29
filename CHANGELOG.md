@@ -78,6 +78,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   while an instrument has an error, and where Aklang2Asm refuses the patch for
   that target (the button's tooltip says why).
 
+- **The C export is back, updated to AmigaKlang V1.5** (funklang extra — V1.5
+  itself dropped its C generators): EXPORT → **⬇ C (.zip)** is the patch as
+  portable C99 that, compiled with any C compiler, renders every instrument sample
+  for sample like AmigaKlang V1.5 — use the instruments on other platforms. Same
+  file layout as the original AmigaKlang C framework (`Inst.h`, `Ilen.h`, `Iset.h`,
+  a V1.5 `synthnodes.h` derived from Virgill's), plus `synth.c`, a host `main.c` +
+  `Makefile` (`make && ./render` writes each instrument's `.raw` and V1.5's `.wav`)
+  and `Isamp.raw` when there are imports. Every op is in: bytebeat, the Sample
+  Mixer, clone with transpose / reverse, 12 imports with ADPCM. **⬇ Inst.h**
+  downloads the per-instrument statements alone. Only the vocoder is refused.
+  Checked by compiling it natively against funklang's engine and the real V1.5
+  renderer.
+
 ### Changed
 - **funklang now mirrors AmigaKlang V1.5** (October 2026) and its generator
   **Aklang2Asm 1.23**. The audio is bit-exact with the V1.5 renderer and the
@@ -107,14 +120,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Importing an `.aki` applies the V1.5 load rules (loop normalised).
 
 ### Fixed
+- **Sample & hold with a changing step** and **reverb / comb filter with a
+  variable gain above 128** now sound exactly like AmigaKlang V1.5 (found by the
+  C export's random sweep against the real V1.5 renderer).
 - A loop generator added in the editor is now in the exported `.asm` / `.bin` /
   `.mod` (and the size readout) straight away, not only after save + reload.
-
-### Removed
-- **C generator export.** AmigaKlang V1.5 dropped the C generators and the
-  gcc-built "Export Amiga Binary"; funklang follows upstream. The EXPORT panel
-  now offers the `.asm`, the exact `.bin` and the `.mod`. (The code lives on in
-  the `feature/c-export` branch.)
 
 ## [1.3.0] — 2026-11-29
 

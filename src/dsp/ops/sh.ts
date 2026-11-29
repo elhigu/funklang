@@ -1,4 +1,5 @@
-// Op 19 — sh(BYTE instance, short val1, UBYTE step)  — "new s&h from DAN"
+// Op 19 — sh(BYTE instance, short val1, UBYTE step). V1.5 Dsp.sh (below); the V1.00
+// C core it replaced, for history:
 //   short step2 = mulsw(step, step) >> 2;
 //   counter_sh[instance]--;
 //   if (counter_sh[instance] < 0) {
@@ -29,12 +30,13 @@ export const op_sh: OpFn = (state, slotIdx, vars, slot, _t) => {
   const val1 = inVar(vars, slot.val1);
   const step = pickByte(slot.gain, slot.gainVal, vars);
 
-  const step2 = toI16(Math.imul(step, step) >> 2);
-  let counter = toI16(state.counter_sh[slotIdx]! - 1);
-  if (counter < 0) {
-    state.buffer_sh[slotIdx] = toI16(val1);
-    counter = step2;
-  }
-  state.counter_sh[slotIdx] = counter;
+  // V1.5 Dsp.sh: the counter counts UP; it samples at 0 and restarts only when it
+  // EQUALS step²/4. With a step that changes over time it can run past it (and
+  // wrap as a short) — V1.00's down-counter matches only for a constant step.
+  const num = toI16(Math.imul(step, step) >> 2);
+  let counter = state.counter_sh[slotIdx]!;
+  if (counter === 0) state.buffer_sh[slotIdx] = toI16(val1);
+  if (counter === num) counter = -1;
+  state.counter_sh[slotIdx] = toI16(counter + 1);
   return state.buffer_sh[slotIdx]!;
 };

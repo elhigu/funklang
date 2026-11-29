@@ -25,7 +25,8 @@ It is faithful where it counts: the audio engine matches the current AmigaKlang
   core plays your instrument as you tweak it.
 - **Export real Amiga code** — the **CODE** button generates, entirely in-browser:
   - the m68k **`.asm`** (`AK_Generate` routine), and
-  - the exact Amiga **`.bin`**, with its exact byte size, and
+  - the exact Amiga **`.bin`**, with its exact byte size,
+  - the instruments as portable **C** (see below), and
   - the rendered samples as **WAV**, **XM** (16 bit) or **ProTracker `.mod`** —
     new, or written into a module you upload (its song is kept), byte-identical
     to AmigaKlang V1.5's exports — plus a **test `.mod`** that plays every
@@ -56,6 +57,27 @@ EXPORT also offers AmigaKlang V1.5's two other asm sources, as text: `exemusic16
 (`Aklang2Asm -unz`: 16-bit samples, one routine per instrument, for Platon42's UNZ player)
 and `arcmusic.asm` (`Aklang2Asm -arm`: ARM code for the Acorn Archimedes), both identical
 to `Aklang2Asm` 1.23's.
+
+## The C export
+
+**⬇ C (.zip)** is the patch as portable C99, to use the instruments on other platforms
+(AmigaKlang V1.5 itself has no C export; this is funklang's). Compiled with any C
+compiler it renders every instrument **sample for sample like AmigaKlang V1.5** —
+`tests/codegen/c-export-native.test.ts` compiles it with the host gcc for every
+corpus, V1.5 and example patch (plus random ones) and compares against funklang's
+engine and the real V1.5 renderer. The files keep the layout of the original
+AmigaKlang V1.00 C framework (`exe_creator`):
+
+| File | What |
+|------|------|
+| `Inst.h` | per instrument `if (instrument == k) { vN = op(args); }` (also downloadable alone) |
+| `Ilen.h`, `Iset.h` | lengths, loops, names, import sizes |
+| `synthnodes.h` | the synth functions, derived from Virgill's and updated to V1.5 |
+| `synth.c` | `synth(ModAdr, ImpAdr, progress)`: renders all instruments into `gen_length` bytes |
+| `main.c`, `Makefile` | host program: `make && ./render` writes each instrument's `.raw` and V1.5's `.wav` |
+| `Isamp.raw` | the imported samples (V1.5's file), when the patch has some |
+
+Only the vocoder (unsupported in funklang) is refused.
 
 ## Limitations
 
