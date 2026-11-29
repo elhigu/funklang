@@ -2,14 +2,17 @@
 //
 // "EXPORT CODE" panel: shows the generated m68k assembly (byte-exact Aklang2Asm
 // port) for the current patch, the EXACT assembled .bin size (vasm-WASM,
-// computed live), and download buttons for .asm / .bin / .mod —
-// all client-side. Presentation only; pattern follows size-breakdown-modal.ts.
+// computed live), and download buttons for .asm / .bin / .mod — plus, when the
+// patch has imports, Isamp.raw (the external sample data AK_Generate's a2 points
+// at, V1.5 `ExeCreator.BuildImportedSamples`) — all client-side. Presentation only; pattern follows size-breakdown-modal.ts.
 import type { Patch } from '../patch/types';
 import { emitAkGenerate } from '../asm/akgen';
 import { patchSlotErrors } from '../patch/validation';
 import { emitMod } from '../codegen/mod';
 import { assembleBin } from '../asm/assemble-bin';
 import { fmtBytes } from './format';
+import { buildImportedSamples } from '../asm/isamp';
+import { totalStoredImportLength } from '../patch/queries';
 
 export interface CodeExportModal {
   open(patch: Patch): void;
@@ -46,6 +49,7 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
     if (!failure) {
       try { asm = emitAkGenerate(patch); } catch (e) { failure = (e as Error).message; }
     }
+    const isampLen = totalStoredImportLength(patch);
     overlay.innerHTML = `
       <div class="size-breakdown-inner code-export-inner" role="document">
         <header><h2>EXPORT CODE</h2><button id="code-export-close" aria-label="Close">✕</button></header>
@@ -59,6 +63,10 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
               <button id="dl-mod">⬇ .mod</button>
             </span>
           </div>
+          ${isampLen > 0 ? `<div class="code-export-row">
+            <span>external samples (a2): <strong>${isampLen} bytes</strong> — delta-coded imports, then ADPCM</span>
+            <span class="code-export-actions"><button id="dl-isamp" title="The imported-sample data AK_Generate reads through a2 (AmigaKlang V1.5's Isamp.raw)">⬇ Isamp.raw</button></span>
+          </div>` : ''}
         </section>
         <section>
           <h3>m68k assembly (AK_Generate)</h3>
@@ -72,6 +80,8 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
     else asmBtn.addEventListener('click', () => download('exemusic.asm', asm, 'text/plain'));
     // .mod is built on demand (renders all 31 instruments) so the modal opens fast.
     (overlay.querySelector('#dl-mod') as HTMLButtonElement).addEventListener('click', () => download('exemusic.mod', emitMod(patch), 'application/octet-stream'));
+    overlay.querySelector('#dl-isamp')?.addEventListener('click', () =>
+      download('Isamp.raw', buildImportedSamples(patch), 'application/octet-stream'));
     overlay.classList.remove('hidden');
 
     // Assemble async (loads vasm-WASM); fill in exact size + enable .bin download.

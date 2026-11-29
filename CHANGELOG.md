@@ -31,7 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.bin`). There is no pattern editor, so the op isn't offered in the picker; a
   mixer slot shows its pattern read-only, turns red when its pattern names an
   instrument that isn't rendered before it, and its pattern follows instruments
-  you reorder. An import flagged ADPCM plays its 8-bit original for now.
+  you reorder.
+- **ADPCM imports** (AmigaKlang V1.5): an import slot flagged ADPCM plays its
+  4-bit ADPCM-decoded sound, bit-exact with V1.5, and the exported `.asm` /
+  `.bin` decodes it on the Amiga exactly like Aklang2Asm 1.23. It takes half the
+  bytes: the size readout and the 32767-byte import budget count it half.
+- **EXPORT offers `Isamp.raw`** when the patch has imports: the external sample
+  data the `.bin`'s `a2` points at (delta-coded imports, then the ADPCM data —
+  identical to V1.5's). Layout in `docs/bin-format.md`.
 - Like V1.5, **EXPORT refuses the `.asm` / `.bin`** while a bytebeat formula
   doesn't parse or a mixer names a later instrument, and lists the errors.
 
