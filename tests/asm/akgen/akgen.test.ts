@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { AKGEN_CASES } from './cases';
-import { emitAkGenerate, emitAkGenerateUnz } from '../../../src/asm/akgen';
+import { emitAkGenerate, emitAkGenerateUnz, emitArmGenerate } from '../../../src/asm/akgen';
 import { assembleM68k } from '../../../src/asm/vasm';
 import { emptyPatch, emptySlot } from '../../../src/patch/types';
 import type { Patch } from '../../../src/patch/types';
@@ -48,6 +48,7 @@ describe('emitAkGenerate matches aklang2asm 1.23 (frozen text + bytes)', () => {
 
 const TEXT_TARGETS: { t: 'unz' | 'arm'; title: string; emit: (p: Patch) => string }[] = [
   { t: 'unz', title: 'emitAkGenerateUnz matches aklang2asm 1.23 -unz (frozen exemusic16.asm text)', emit: emitAkGenerateUnz },
+  { t: 'arm', title: 'emitArmGenerate matches aklang2asm 1.23 -arm (frozen arcmusic.asm text)', emit: (p) => emitArmGenerate(p) },
 ];
 
 for (const { t, title, emit } of TEXT_TARGETS) {
@@ -97,5 +98,10 @@ describe('aklang2asm 1.23 refusals', () => {
   it('a bytebeat formula that does not parse: every generator refuses (1.23 exits with an error)', () => {
     expect(() => emitAkGenerate(badFormula())).toThrow();
     expect(() => emitAkGenerateUnz(badFormula())).toThrow();
+    expect(() => emitArmGenerate(badFormula())).toThrow(/-arm: bytebeat formula/);
+  });
+  it('the ARM header names the script it was generated from (V1.5 passes script.txt)', () => {
+    expect(emitArmGenerate(emptyPatch())).toContain("; Input Aklang script = 'script.txt'\n");
+    expect(emitArmGenerate(emptyPatch(), 'x.txt')).toContain("; Input Aklang script = 'x.txt'\n");
   });
 });
