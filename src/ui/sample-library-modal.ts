@@ -292,9 +292,12 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     const f = fileEl.files?.[0] as (File | undefined);
     if (!f) return;
     void (async () => {
-      const bytes = new Uint8Array(await readFile(f));
-      await loadBytes(f.name, bytes);
-      fileEl.value = '';
+      try {
+        await loadBytes(f.name, new Uint8Array(await readFile(f)));
+      } catch (e) {
+        showError(`${f.name}: ${(e as Error).message}`);
+      }
+      fileEl.value = ''; // the same file can be loaded again
     })();
   });
 

@@ -170,6 +170,13 @@ describe('decodeAudioFile', () => {
     expect(a.rate).toBe(16574);
     await expect(decodeAudioFile('big.bin', new Uint8Array(70000), decode)).rejects.toThrow(/too big|decode/);
   });
+
+  it('a WAV neither V1.5\'s reader nor the browser can decode is refused, not taken as RAW', async () => {
+    const w = wav(8000, [[0, 0.5]], 16);
+    w[20] = 0x11; // IMA ADPCM format tag
+    const decode = vi.fn(async () => { throw new Error('nope'); });
+    await expect(decodeAudioFile('ima.wav', w, decode)).rejects.toThrow(/WAV format is not supported/);
+  });
 });
 
 describe('trim clamp', () => {

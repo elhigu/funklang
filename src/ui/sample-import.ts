@@ -169,6 +169,7 @@ export async function decodeAudioFile(name: string, bytes: Uint8Array, decode?: 
     for (let c = 0; c < buf.numberOfChannels; c++) channels.push(Float64Array.from(buf.getChannelData(c)));
     return { rate: buf.sampleRate, channels };
   } catch {
+    if (isWav(bytes)) throw new Error(`${name}: this WAV format is not supported (PCM or float, like AmigaKlang V1.5) and the browser could not decode it.`);
     if (bytes.length <= MAX_IMPORT_LENGTH) return decodeRaw(bytes);
     throw tooBig(bytes.length);
   }
