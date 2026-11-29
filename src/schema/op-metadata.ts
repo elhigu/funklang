@@ -457,6 +457,33 @@ export const OP_DEFS: ReadonlyArray<OpDef> = [
       { field: 'val2', type: { kind: 'var-source', label: 'carrier', allowNone: false } },
     ],
   },
+
+  // ── 25: samplemixer (AmigaKlang V1.5) ─────────────────────
+  // Mixes a sequencer pattern (gainVal % 16, V1.5 Validation.MixerPattern) of
+  // EARLIER instruments into this one. Loads, saves and keeps its pattern, but
+  // renders silent until the op and the pattern sequencer are ported.
+  {
+    code: 25, name: 'samplemixer', category: 'cross',
+    description: 'Sample Mixer (AmigaKlang V1.5) — mixes a pattern of earlier instruments into this sample. NOT YET IMPLEMENTED in funklang: loads and saves, renders silent.',
+    unsupported: true,
+    params: [
+      { field: 'gainVal', type: { kind: 'const-int', min: 0, max: 15, label: 'pattern' } },
+    ],
+  },
+
+  // ── 26: bytebeat (AmigaKlang V1.5) ────────────────────────
+  // A formula over the sample number t (kept in `slot.formula`, the .akp AKBB
+  // section); gain 0..128 or v1–v4 (V1.5 hScrollBarBytebeatGainValue). Loads and
+  // saves the formula, renders silent until the expression engine is ported.
+  {
+    code: 26, name: 'bytebeat', category: 'osc',
+    description: 'Bytebeat (AmigaKlang V1.5) — a formula over the sample number t makes the sound. NOT YET IMPLEMENTED in funklang: loads and saves (formula included), renders silent.',
+    unsupported: true,
+    params: [
+      { field: 'gainVal', selector: 'gain',
+        type: { kind: 'var-or-const', min: 0, max: 128, label: 'gain' } },
+    ],
+  },
 ];
 
 const OP_BY_CODE = new Map<number, OpDef>();

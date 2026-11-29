@@ -71,6 +71,19 @@ describe('op-picker', () => {
     document.querySelector('.op-picker-cancel')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   });
 
+  for (const [code, name] of [[25, 'samplemixer'], [26, 'bytebeat']] as const) {
+    it(`${name} (fn=${code}, AmigaKlang V1.5) is listed but unsupported until it is ported`, () => {
+      const d = OP_DEFS.find((o) => o.code === code)!;
+      expect(d.name).toBe(name);
+      expect(d.unsupported).toBe(true);
+      void pickOp();
+      const card = document.querySelector(`[data-op-code="${code}"]`) as HTMLButtonElement;
+      expect(card.disabled).toBe(true);
+      expect(card.classList.contains('op-picker-card-unsupported')).toBe(true);
+      document.querySelector('.op-picker-cancel')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+  }
+
   it('disabledOf greys an op out and prevents picking it (used for loop_gen)', async () => {
     let resolved: number | null | undefined;
     const p = pickOp(undefined, (op) => (op === 22 ? 'loop_gen must be last' : null));
