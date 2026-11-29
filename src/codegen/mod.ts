@@ -1,76 +1,108 @@
 // src/codegen/mod.ts
 //
-// Bake a patch's rendered instrument samples into an empty ProTracker "M.K."
-// module, so the code-generated samples can be loaded straight into a tracker.
-// Each of the 31 Klang instruments maps to the matching .mod sample slot; the
-// patterns are silent — the samples just appear in the tracker's sample list,
-// ready to play. Empty / un-renderable instruments leave an empty slot.
+// ProTracker .mod export, byte for byte AmigaKlang V1.5 `ModFile`
+// (AmigaKlang.Core/ModFile.cs, "Export samples to amiga mod"). Each of the 31 Klang
+// instruments maps to the matching sample slot:
+//   - new module (`NewModule`): one empty pattern, the instrument names (7-bit ASCII,
+//     '?' for anything else), volume 64 and loop length 1 in every slot;
+//   - into an existing `M.K.` / `M!K!` module (`WithSamples`): its song (header,
+//     order table, patterns) and sample names / finetunes / volumes stay; the sample
+//     lengths, the loops of loop-generator instruments and all sample data are replaced.
+// Warts kept: the length word is `sampleLength >> 1` but `sampleLength` bytes are
+// copied, and a one-shot keeps the loop words the module already had.
 import type { Patch } from '../patch/types';
 import { renderPatch } from '../dsp/engine';
 import { normalizeLoop } from './loop-norm';
-import { diskSlots } from '../fileio/disk-slots';
+import { usesLoopGenerator } from '../patch/queries';
 
-const HEADER = 1084;     // 31-sample ProTracker header
-const PATTERN = 1024;    // one empty (silent) 4-channel pattern
-
-/** Build a 31-sample ProTracker `.mod` with each instrument's rendered 8-bit
- *  sample baked into its sample slot. */
-export function emitMod(patch: Patch): Uint8Array {
-  // Render the whole patch once (V1.5 renders in instrument order); each
-  // RenderResult.bytes is the instrument's 8-bit Amiga sample (v1 >> 8).
-  const rendered = renderPatch(patch);
-  const samples: (Int8Array | null)[] = [];
-  for (let i = 0; i < 31; i++) {
-    const ins = patch.instruments[i];
-    const len = ins ? Math.max(0, ins.sampleLength | 0) : 0;
-    const r = rendered[i];
-    samples.push(!ins || len < 2 || !r ? null : r.bytes.subarray(0, len));
+/** V1.5's `PatchFormatException` for a module it cannot export into. */
+export class ModuleFormatError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ModuleFormatError';
   }
-
-  const dataLen = samples.reduce((n, s) => n + (s ? s.length : 0), 0);
-  const mod = new Uint8Array(HEADER + PATTERN + dataLen);
-
-  // Header scaffolding (title + order table + pattern stay zero → 1 silent pattern).
-  mod[950] = 1;     // song length = 1 position
-  mod[951] = 127;   // restart byte (ProTracker default)
-  mod[1080] = 0x4d; mod[1081] = 0x2e; mod[1082] = 0x4b; mod[1083] = 0x2e; // "M.K."
-
-  // mod lengths/loops are stored as big-endian WORD counts.
-  const beWords = (off: number, bytes: number): void => {
-    const w = (bytes >> 1) & 0xffff;
-    mod[off] = (w >> 8) & 0xff;
-    mod[off + 1] = w & 0xff;
-  };
-
-  for (let n = 0; n < 31; n++) {
-    const ins = patch.instruments[n];
-    const base = 20 + 30 * n;             // sample header n
-    if (ins) writeName(mod, base, ins.name);
-    const s = samples[n];
-    if (!s) continue;
-    beWords(base + 22, s.length);         // length (words)
-    mod[base + 24] = 0;                    // finetune
-    mod[base + 25] = 64;                   // volume (max)
-    if (ins && diskSlots(ins)[15]?.fn === 22) { // loop_gen (always slot 16 on disk) → looped
-      const { off, len } = normalizeLoop(ins.sampleLength, ins.loopOffset);
-      beWords(base + 26, off);
-      beWords(base + 28, len);
-    } else {
-      mod[base + 28] = 0; mod[base + 29] = 1; // one-shot: loop length 1 word
-    }
-  }
-
-  // Sample data (raw signed 8-bit), concatenated in slot order, after the pattern.
-  let p = HEADER + PATTERN;
-  for (const s of samples) {
-    if (!s) continue;
-    for (let k = 0; k < s.length; k++) mod[p++] = s[k]! & 0xff;
-  }
-  return mod;
 }
 
-/** Write a sample name into the 22-byte name field (7-bit ASCII, null-padded). */
-function writeName(mod: Uint8Array, base: number, name: string): void {
-  const s = (name ?? '').slice(0, 22);
-  for (let i = 0; i < s.length; i++) mod[base + i] = s.charCodeAt(i) & 0x7f;
+const at = (m: Uint8Array, o: number, s: string): boolean =>
+  m.length > 1083 && [...s].every((c, i) => m[o + i] === c.charCodeAt(0));
+
+/** V1.5 `ModFile.IsMK`: "M.K." at 1080. */
+export const isMK = (mod: Uint8Array): boolean => at(mod, 1080, 'M.K.');
+/** V1.5 `ModFile.IsMKBang`: "M!K!" at 1080 (more than 64 patterns). */
+export const isMKBang = (mod: Uint8Array): boolean => at(mod, 1080, 'M!K!');
+
+/** V1.5 `ModFile.SongLength`: header + (highest pattern in the 128 orders + 1) patterns. */
+export function modSongLength(mod: Uint8Array): number {
+  let max = 0;
+  for (let i = 952; i <= 1079; i++) if (mod[i]! > max) max = mod[i]!;
+  return 1084 + (max + 1) * 1024;
+}
+
+const putWord = (m: Uint8Array, o: number, v: number): void => {
+  m[o] = (v >> 8) & 0xff;
+  m[o + 1] = v & 0xff;
+};
+
+/** V1.5 `NewModule` (`patterns` > 1: room for the test .mod's song, all else the same). */
+export function newModuleHeader(patch: Patch, patterns = 1): Uint8Array {
+  const m = new Uint8Array(1084 + patterns * 1024);
+  for (let i = 0; i < 31; i++) {
+    const b = 20 + 30 * i;
+    const name = patch.instruments[i]?.name ?? '';
+    for (let j = 0; j < 22 && j < name.length; j++) {
+      const c = name.charCodeAt(j);
+      m[b + j] = c < 0x80 ? c : 63; // '?'
+    }
+    m[b + 25] = 64;
+    putWord(m, b + 28, 1);
+  }
+  m[950] = 1;
+  m[951] = 127;
+  m[1080] = 0x4d; m[1081] = 0x2e; m[1082] = 0x4b; m[1083] = 0x2e; // "M.K."
+  return m;
+}
+
+/** V1.5 `WriteSampleHeaders`. */
+function writeSampleHeaders(m: Uint8Array, patch: Patch): void {
+  for (let i = 0; i < 31; i++) {
+    const ins = patch.instruments[i];
+    const len = Math.max(0, ins?.sampleLength ?? 0);
+    putWord(m, 42 + 30 * i, (len >> 1) & 0xffff);
+    if (ins && usesLoopGenerator(ins)) {
+      const loop = normalizeLoop(ins.sampleLength, ins.loopOffset);
+      putWord(m, 46 + 30 * i, (loop.off >> 1) & 0xffff);
+      putWord(m, 48 + 30 * i, (loop.len >> 1) & 0xffff);
+    }
+  }
+}
+
+/**
+ * V1.5 `ModFile.WithSamples`: the rendered 8-bit samples (`bytes[i]`, sampleLength
+ * long) in a new module (`src` null) or in `src`. Throws `ModuleFormatError` for a
+ * file that is no M.K. / M!K! module.
+ */
+export function modWithSamples(src: Uint8Array | null, patch: Patch, bytes: ReadonlyArray<Int8Array | null>): Uint8Array {
+  const from = src ?? newModuleHeader(patch);
+  if (!isMK(from) && !isMKBang(from)) throw new ModuleFormatError('Not an Amiga mod file!!');
+  const song = modSongLength(from);
+  const lens = Array.from({ length: 31 }, (_, i) => Math.max(0, patch.instruments[i]?.sampleLength ?? 0));
+  const total = lens.reduce((n, l) => n + l, 0);
+  const out = new Uint8Array(Math.max(from.length, song + total));
+  out.set(from);
+  writeSampleHeaders(out, patch);
+  let o = song;
+  for (let i = 0; i < 31; i++) {
+    const s = bytes[i];
+    for (let k = 0; k < lens[i]!; k++) out[o + k] = (s?.[k] ?? 0) & 0xff;
+    o += lens[i]!;
+  }
+  return out.slice(0, o);
+}
+
+/** The 8-bit samples of the whole-patch render (V1.5 `Renderer.RenderAll`). */
+export const renderedBytes = (patch: Patch): (Int8Array | null)[] => renderPatch(patch).map((r) => r?.bytes ?? null);
+
+/** A new 31-sample ProTracker module with every instrument baked in (V1.5 bytes). */
+export function emitMod(patch: Patch): Uint8Array {
+  return modWithSamples(null, patch, renderedBytes(patch));
 }

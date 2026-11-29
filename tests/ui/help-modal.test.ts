@@ -61,6 +61,13 @@ describe('help-modal', () => {
     expect(headers).toContain('Validation (red = needs fixing)');
   });
 
+  it('documents the sample-file exports (WAV / .mod / XM into existing, test .mod)', () => {
+    const h3 = Array.from(root.querySelectorAll('.help-body h3')).find((h) => h.textContent === 'EXPORT · sample files');
+    expect(h3).toBeDefined();
+    const text = h3!.nextElementSibling!.textContent ?? '';
+    for (const s of ['16574 Hz', 'smpl', 'into existing', 'song stays', '12-channel', 'test .mod', 'C00', '0.5 s', '64 patterns']) expect(text).toContain(s);
+  });
+
   it('describes the bundled example patches without linking the removed GitHub repo', () => {
     const intro = root.querySelector('.help-intro') as HTMLElement;
     expect(intro.textContent).toMatch(/example/i);

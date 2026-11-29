@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { refRenderV15, refRenderWideV15, refScriptV15, hasRefrenderV15, v15FormatFixtures } from './refrender-v15';
+import { refRenderV15, refRenderWideV15, refScriptV15, refWavOutV15, refModV15, refXmV15, hasRefrenderV15, v15FormatFixtures } from './refrender-v15';
 import { corpusDir, hasCorpus } from '../../tools/external-paths';
 
 describe.skipIf(!hasRefrenderV15() || !hasCorpus())('V1.5 oracle harness', () => {
@@ -20,6 +20,22 @@ describe.skipIf(!hasRefrenderV15() || !hasCorpus())('V1.5 oracle harness', () =>
     const bytes = refRenderV15(colombia());
     const wide = refRenderWideV15(colombia());
     expect(wide.map((w) => w.length)).toEqual(bytes.map((b) => b.length));
+  });
+
+  it('wavout mode returns one RIFF/WAVE per instrument (V1.5 Wav.WriteInstrument)', () => {
+    const wavs = refWavOutV15(colombia());
+    expect(wavs.length).toBe(31);
+    expect(Buffer.from(wavs[1]!.subarray(0, 4)).toString('latin1')).toBe('RIFF');
+    expect(Buffer.from(wavs[1]!.subarray(8, 12)).toString('latin1')).toBe('WAVE');
+  });
+
+  it('mod / xm modes return V1.5\'s new modules, and its error for a file that is no module', () => {
+    const mod = refModV15(colombia());
+    expect(mod.ok && Buffer.from(mod.bytes.subarray(1080, 1084)).toString('latin1')).toBe('M.K.');
+    const xm = refXmV15(colombia());
+    expect(xm.ok && Buffer.from(xm.bytes.subarray(0, 17)).toString('latin1')).toBe('Extended Module: ');
+    expect(refXmV15(colombia(), colombia())).toEqual({ ok: false, error: 'Not an XM file (Extended Module 1.04)!!' });
+    expect(refModV15(colombia(), colombia())).toEqual({ ok: false, error: 'Not an Amiga mod file!!' });
   });
 
   it('script mode returns the BuildScript text (imports line, then $ headers)', () => {

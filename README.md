@@ -25,7 +25,12 @@ It is faithful where it counts: the audio engine matches the current AmigaKlang
   core plays your instrument as you tweak it.
 - **Export real Amiga code** — the **CODE** button generates, entirely in-browser:
   - the m68k **`.asm`** (`AK_Generate` routine), and
-  - the exact Amiga **`.bin`**, with its exact byte size.
+  - the exact Amiga **`.bin`**, with its exact byte size, and
+  - the rendered samples as **WAV**, **XM** (16 bit) or **ProTracker `.mod`** —
+    new, or written into a module you upload (its song is kept), byte-identical
+    to AmigaKlang V1.5's exports — plus a **test `.mod`** that plays every
+    instrument in turn at C-3 (compare it by ear with the original AmigaKlang's
+    *Export Amiga Exe* of the same `.mod`).
 - **Know the size exactly** — the footer shows the patch's *real* assembled `.bin`
   byte count (not an estimate); click it for a per-phase breakdown of what each
   phase costs.

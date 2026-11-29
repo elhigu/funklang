@@ -63,6 +63,13 @@ export const v15Dir = (): string => env('AKLANG_V15_DIR') ?? join(SIBLINGS, 'Ami
 export const v15CoreDll = (): string =>
   env('AKLANG_V15_CORE_DLL') ?? join(SIBLINGS, 'reference', 'AmigaKlang-v15-bundle', 'AmigaKlang.Core.dll');
 
+/** The V1.5 release's example ProTracker songs (`examples/songs/*.mod`), inputs for the
+ *  "export samples into an existing .mod" oracle checks. */
+export const v15SongsDir = (): string => env('AKLANG_V15_SONGS_DIR') ?? join(v15Dir(), 'examples', 'songs');
+
+/** The V1.5 release's example patches (`examples/patches/*.akp`). */
+export const v15PatchesDir = (): string => join(v15Dir(), 'examples', 'patches');
+
 /** aklang2asm 1.23 (shipped with V1.5), run under mono by the asm oracle. */
 export const aklang2asmV123Exe = (): string =>
   env('AKLANG2ASM_V123_EXE') ?? join(v15Dir(), 'exe_creator', 'aklang2asm.exe');

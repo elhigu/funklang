@@ -108,7 +108,7 @@ export function bootApp(root: HTMLElement): void {
           <button id="btn-save-as">SAVE&nbsp;AS</button>
           <button id="btn-revert" title="Browse autosaves (snapshot every minute to localStorage)">REVERT&nbsp;AUTOSAVE</button>
           <button id="btn-samples" title="Sample library: load WAV / MP3 / OGG / FLAC / RAW … into the patch's 12 import slots — channel, rate, trim, ADPCM">SAMPLES</button>
-          <button id="btn-export-code" title="Generate m68k asm + C + the exact Amiga .bin for this patch — entirely in the browser">EXPORT</button>
+          <button id="btn-export-code" title="The m68k asm and the exact Amiga .bin for this patch, and its samples as WAV / XM / .mod — entirely in the browser">EXPORT</button>
           <button id="btn-help" title="Keyboard shortcuts (?)">HELP</button>
           <button id="btn-about" title="Version, credits & changelog">ABOUT</button>
           <label class="base-toggle-wrap" title="Display numbers as decimal or hexadecimal everywhere">
@@ -833,7 +833,7 @@ export function bootApp(root: HTMLElement): void {
 
   // EXPORT CODE panel — in-browser m68k asm + C + exact .bin for the current patch.
   const codeExport = mountCodeExportModal(root);
-  (root.querySelector('#btn-export-code') as HTMLButtonElement)?.addEventListener('click', () => codeExport.open(model.patch));
+  (root.querySelector('#btn-export-code') as HTMLButtonElement)?.addEventListener('click', () => codeExport.open(model.patch, state.activeIdx));
 
   // SAMPLES — the sample library for the 12 import slots.
   const samples = mountSampleLibraryModal(root, { model, play: (s, rate) => player.play(s, rate) });
