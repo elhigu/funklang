@@ -8,7 +8,7 @@
 // Ranges come straight from the corresponding `hScrollBarXxx.Maximum/Minimum`
 // init lines in Form1.cs.
 
-import type { Slot } from '../patch/types';
+import type { Slot, SlotParamField } from '../patch/types';
 
 /**
  * `ParamKind` describes how a single editor control reads/writes one or two
@@ -28,7 +28,7 @@ export type ParamKind =
 
 export interface ParamDef {
   /** Slot field this control reads/writes the *value* into. */
-  field: keyof Slot;
+  field: SlotParamField;
   /**
    * For `var-or-const`: companion field that encodes "is it a variable
    * reference?". When `selector` is 0 the literal `field` value is used; when
@@ -37,7 +37,7 @@ export interface ParamDef {
    * Matches Form1's convention: `arrayfrequency`/`arrayfrequencyval`,
    * `arraygain`/`arraygainval`, `arrayval2`/`arrayval2value`, etc.
    */
-  selector?: keyof Slot;
+  selector?: SlotParamField;
   type: ParamKind;
 }
 
