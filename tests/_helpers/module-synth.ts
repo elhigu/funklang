@@ -46,3 +46,62 @@ export function writeTmp(bytes: Uint8Array, name: string): string {
   writeFileSync(path, bytes);
   return path;
 }
+
+export interface XmSampleSpec { len?: number; loopStart?: number; loopLen?: number; volume?: number; type?: number; name?: string; headerSize?: number; dataBytes?: number }
+export interface XmInstrumentSpec { name?: string; headerSize?: number; sampleHeaderSize?: number; samples?: XmSampleSpec[] }
+export interface XmSpec {
+  version?: number; headerSize?: number; channels?: number; title?: string;
+  patterns?: { rows?: number; dataBytes?: number; headerLen?: number }[];
+  instruments?: XmInstrumentSpec[];
+  tail?: number; seed?: number; truncate?: number;
+}
+
+/** An Extended Module (FastTracker 2 .xm) with random pattern / sample data. */
+export function buildXm(o: XmSpec = {}): Uint8Array {
+  const r = rng(o.seed ?? 7);
+  const parts: number[] = [];
+  const u8 = (v: number): void => { parts.push(v & 0xff); };
+  const u16 = (v: number): void => { u8(v); u8(v >> 8); };
+  const u32 = (v: number): void => { u16(v); u16(v >>> 16); };
+  const text = (s: string, n: number, pad = 0): void => { for (let i = 0; i < n; i++) u8(i < s.length ? s.charCodeAt(i) : pad); };
+  const fill = (n: number): void => { for (let i = 0; i < n; i++) u8(r()); };
+  const patterns = o.patterns ?? [{ rows: 64, dataBytes: 300 }, { rows: 32, dataBytes: 0 }];
+  const instruments = o.instruments ?? [];
+  text('Extended Module: ', 17);
+  text(o.title ?? 'synthetic xm', 20);
+  u8(0x1a);
+  text('FastTracker v2.00', 20);
+  u16(o.version ?? 0x0104);
+  const headerSize = o.headerSize ?? 276;
+  u32(headerSize);
+  u16(patterns.length); u16(0); u16(o.channels ?? 8); u16(patterns.length); u16(instruments.length); u16(1); u16(5); u16(140);
+  for (let i = 0; i < headerSize - 20; i++) u8(i < patterns.length ? i : 0);
+  for (const p of patterns) {
+    const hl = p.headerLen ?? 9;
+    u32(hl); u8(0); u16(p.rows ?? 64); u16(p.dataBytes ?? 0);
+    for (let i = 9; i < hl; i++) u8(0);
+    fill(p.dataBytes ?? 0);
+  }
+  for (const ins of instruments) {
+    const samples = ins.samples ?? [];
+    const hs = ins.headerSize ?? (samples.length ? 263 : 29);
+    const shs = ins.sampleHeaderSize ?? 40;
+    u32(hs); text(ins.name ?? '', 22); u8(0); u16(samples.length);
+    if (hs >= 33) u32(shs);
+    for (let i = hs >= 33 ? 33 : 29; i < hs; i++) u8(r());
+    for (const s of samples) {
+      const bytes = s.dataBytes ?? (s.len ?? 0);
+      const head: number[] = [];
+      const h8 = (v: number): void => { head.push(v & 0xff); };
+      const h32 = (v: number): void => { h8(v); h8(v >> 8); h8(v >> 16); h8(v >>> 24); };
+      h32(bytes); h32(s.loopStart ?? 0); h32(s.loopLen ?? 0); h8(s.volume ?? 48); h8(-3); h8(s.type ?? 0); h8(80); h8(12); h8(0);
+      const name = s.name ?? 'sample';
+      for (let i = 0; i < 22; i++) h8(i < name.length ? name.charCodeAt(i) : 0);
+      for (let i = 0; i < (s.headerSize ?? shs); i++) u8(head[i] ?? 0);
+    }
+    for (const s of samples) fill(s.dataBytes ?? (s.len ?? 0));
+  }
+  fill(o.tail ?? 0);
+  const out = Uint8Array.from(parts);
+  return o.truncate ? out.subarray(0, o.truncate) : out;
+}

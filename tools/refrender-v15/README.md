@@ -13,6 +13,7 @@ A tiny .NET 8 console app that loads a patch into the **real** V1.5
 | `wavout` | `Wav.WriteInstrument` per instrument: 31 × (int32 LE length, the `.wav` bytes V1.5's *Save actual sample* / *Export all WAVs* writes) |
 | `mod <patch.akp> [src.mod]` | `ModFile.WithSamples` — *Export samples to amiga mod*: a new module, or `src.mod` with its samples replaced; `ERROR <message>` + exit 3 on V1.5's `PatchFormatException` |
 | `xm <patch.akp> [src.xm]` | `XmFile.WithSamples` over `Renderer.RenderWide` — *Export samples to XM* (16 bit): new, or `src.xm` with its samples replaced; errors as for `mod` |
+| `latin1 x` | `Encoding.Latin1.GetBytes` of every BMP character above U+00FF that does not become `?` (`hex=byte`), plus a surrogate pair and a lone surrogate — .NET's best-fit table the XM names go through |
 | `wav <file.wav>` | `Wav.Read(file).Data` — the 8-bit samples V1.5's *Import sample* stores for a WAV (all channels mixed, no resampling) |
 | `adpcm <cases.bin>` | per 8-bit input (`cases.bin` = int32 count, then int32 length + bytes each): `Adpcm.Encode` (int32 byte count + packed bytes), `Adpcm.Decode` (length bytes), `Adpcm.DecodeWide` (length int16 LE) |
 | `bytebeat <formulas.json>` | per formula of a JSON string array: `Bytebeat.TryParse` (the folded tree in prefix form, or the error), `Bytebeat.Compact`, and `Eval` for t = 0..65535 |
