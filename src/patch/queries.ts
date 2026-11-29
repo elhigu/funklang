@@ -1,6 +1,8 @@
 // Pure read-only queries over a Patch. No mutation, no events.
 
-import type { Patch } from './types';
+import { DEFAULT_PATTERN_SPEED, N_IMPORTS, N_LEGACY_IMPORTS, defaultImportName } from './types';
+import type { Instrument, Patch, Pattern } from './types';
+import { diskSlots } from '../fileio/disk-slots';
 
 /** True when an instrument has at least one non-empty (fn ≠ 0) slot. */
 function instrumentIsPopulated(ins: Patch['instruments'][number]): boolean {
@@ -26,4 +28,45 @@ export function isPatchBlank(patch: Patch): boolean {
 export function instrumentIsEmpty(patch: Patch, idx: number): boolean {
   const ins = patch.instruments[idx];
   return !ins || !instrumentIsPopulated(ins);
+}
+
+// ── AmigaKlang V1.5 `Patch.cs` predicates (which .akp sections get written) ──
+
+/** V1.5 `Pattern.IsDefault`: speed 6 and every cell empty. */
+export function isDefaultPattern(p: Pattern): boolean {
+  return p.speed === DEFAULT_PATTERN_SPEED
+    && p.rows.every((r) => r.every((c) => c.note === 0 && c.instrument === 0 && c.volume === 0));
+}
+
+/** V1.5 `Patch.HasPatternData`: any pattern differs from the default. */
+export function hasPatternData(patch: Patch): boolean {
+  return patch.patterns.some((p) => !isDefaultPattern(p));
+}
+
+/** V1.5 `Patch.UsesAdpcm`: the slot is flagged ADPCM and holds data. */
+export function usesAdpcm(patch: Patch, slot: number): boolean {
+  const s = patch.importedSamples[slot];
+  return !!s && s.adpcm && s.data.length > 0;
+}
+
+/** V1.5 `Patch.UsesImportExtensions`: an ADPCM import, or slot 9–12 has data or a
+ *  non-default name. Decides the `.akp` `AKIM` section and the 12-length imports
+ *  line of the dan-script. */
+export function usesImportExtensions(patch: Patch): boolean {
+  for (let i = 0; i < N_IMPORTS; i++) {
+    if (usesAdpcm(patch, i)) return true;
+    const s = patch.importedSamples[i];
+    if (i >= N_LEGACY_IMPORTS && s && (s.data.length > 0 || s.name !== defaultImportName(i))) return true;
+  }
+  return false;
+}
+
+/** V1.5 `Patch.HasBytebeat(instr)`: a bytebeat (op 26) in on-disk slots 1–16. */
+export function instrumentHasBytebeat(ins: Instrument): boolean {
+  return diskSlots(ins).slice(0, 16).some((s) => s.fn === 26);
+}
+
+/** V1.5 `Patch.HasBytebeat()`: any instrument uses the bytebeat op. */
+export function hasBytebeat(patch: Patch): boolean {
+  return patch.instruments.some(instrumentHasBytebeat);
 }

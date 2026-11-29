@@ -549,7 +549,7 @@ export function bootApp(root: HTMLElement): void {
     try {
       const ins = model.patch.instruments[state.activeIdx];
       if (!ins) return;
-      const bytes = serializeAki(ins);
+      const bytes = serializeAki(ins, state.activeIdx); // V1.5 tags its formulas with the index
       const stem = (ins.name || `instr_${state.activeIdx + 1}`).replace(/[^\w.-]+/g, '_');
       await saveFileBytes(bytes, `${stem}.aki`, '.aki');
     } finally {

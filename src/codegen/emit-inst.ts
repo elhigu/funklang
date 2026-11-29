@@ -3,6 +3,7 @@
 // Verified line-for-line against the real V1.5 by tests/codegen/dan-script-v15.test.ts.
 import type { Patch, Slot } from '../patch/types';
 import { diskSlots } from '../fileio/disk-slots';
+import { usesAdpcm, usesImportExtensions } from '../patch/queries';
 
 /** V1.5 `Functions.FunctionText` (27 entries; 17/20/22 emit their own form). */
 export const OPNAME: readonly string[] = [
@@ -71,13 +72,16 @@ function slotArgs(s: Slot, k: number, sampleLength: number): string | null {
 const cloneTransposed = (s: Slot): boolean => (s.freq <= 0 ? s.freqVal !== 0 : true);
 
 /**
- * Dan-script (`script.txt`): an imports line, then per instrument up to the
+ * Dan-script (`script.txt`): an imports line (8 lengths, or 12 when V1.5's
+ * import extensions are in use; an ADPCM slot's length carries an `a`), then per instrument up to the
  * highest one a `$ name, sampleLen, loopOffset, loopLength, Y|N` header (Y iff
  * a loop generator sits in slot 16), `#`, one `vN = op(args);` per slot, and a
  * blank line.
  */
 export function emitDanScript(patch: Patch): string {
-  const imports = Array.from({ length: 8 }, (_, j) => patch.importedSamples[j]?.data.length ?? 0);
+  const n = usesImportExtensions(patch) ? 12 : 8;
+  const imports = Array.from({ length: n },
+    (_, j) => `${patch.importedSamples[j]?.data.length ?? 0}${usesAdpcm(patch, j) ? 'a' : ''}`);
   let s = imports.join(', ') + '\r\n';
   const highest = highestInstrument(patch);
   for (let j = 0; j < highest; j++) {

@@ -1,9 +1,9 @@
 // Node-side helper for the AmigaKlang V1.5 oracle harness (tools/refrender-v15).
 // Build it first with `npm run oracle:build`; suites skip while it is absent.
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { dotnetBin } from '../../tools/external-paths';
+import { existsSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { dotnetBin, v15FormatFixturesDir } from '../../tools/external-paths';
 
 const DLL = resolve(import.meta.dirname, '../../tools/refrender-v15/out/RefRenderV15.dll');
 
@@ -58,4 +58,13 @@ export function refScriptV15(akpPath: string): string {
 /** The .akp bytes AmigaKlang V1.5 writes after loading `akpPath` (load → save). */
 export function refSaveV15(akpPath: string): Uint8Array {
   return new Uint8Array(run('save', akpPath));
+}
+
+/**
+ * The V1.5-written file-format fixtures (`RefRenderV15 make-fixtures`, written by
+ * `npm run oracle:build`) with the given extension, sorted; [] when absent.
+ */
+export function v15FormatFixtures(ext: '.akp' | '.aki'): string[] {
+  const dir = v15FormatFixturesDir();
+  return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(ext)).sort().map((f) => join(dir, f)) : [];
 }

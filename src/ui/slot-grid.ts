@@ -823,10 +823,12 @@ function renderParam(
       const sel = makeRefSelect({
         value: slot[param.field] as number,
         count: N_IMPORTS,
+        // The 12 AmigaKlang V1.5 import slots. An empty slot still carries
+        // V1.5's default name (Sample_<n>), so emptiness is decided by its data.
         labelFor: (i) => {
           const samp = model.patch.importedSamples[i];
           const name = (samp?.name ?? '').trim();
-          return name ? `${String(i + 1)} ${name}` : `${String(i + 1)} (empty)`;
+          return samp && samp.data.length > 0 && name ? `${String(i + 1)} ${name}` : `${String(i + 1)} (empty)`;
         },
         title: param.type.label,
         onChange: writeValue,

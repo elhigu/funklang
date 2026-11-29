@@ -14,16 +14,28 @@ export function emitAkGenerate(patch: Patch): string {
   const script = emitDanScript(patch);
   const st = newAkGenState();
 
-  // Main 131-143: split on '$'; first element is the imports line.
+  // Main 198-228: split on '$'; first element is the imports line — up to 12
+  // lengths, `<n>a` = a 4-bit ADPCM sample of n samples ((n+1)/2 bytes).
   const list = script.split('$');
   const importsRaw = list.shift()!;
   const importsClean = importsRaw.replace(/\r/g, '').replace(/\n/g, '').replace(/ /g, '');
-  for (const piece of importsClean.split(',')) {
-    st.externalSampleLength.push(piece);
-    const num = parseInt(piece, 10);
+  const pieces = importsClean.split(',');
+  for (const piece of pieces) {
+    const flag = piece.endsWith('a');
+    const num = parseInt(flag ? piece.substring(0, piece.length - 1) : piece, 10);
+    st.externalSampleLength.push(String(num));
     st.externalSampleLengthInt.push(num);
-    st.externalSampleTotalLength += num;
+    st.externalSampleAdpcm.push(flag && num > 0);
+    if (flag && num > 0) {
+      st.externalAdpcm = true;
+      st.externalSampleTotalLength += Math.trunc((num + 1) / 2);
+    } else {
+      st.externalDeltaLength += num;
+      st.externalSampleTotalLength += num;
+    }
   }
+  st.externalSlots = Math.max(8, pieces.length);
+  if (st.externalSlots > 12) throw new Error('Error: more than 12 external samples');
 
   // Main 212-234: parse each instrument segment.
   const parsed: ParsedInstrument[] = [];

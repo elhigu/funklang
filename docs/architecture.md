@@ -50,7 +50,9 @@ event bus), `history.ts` (undo/redo), `clone-graph.ts` (cross-instrument clone
 dependency index + cycle detection), `loop-rules.ts`, `normalize.ts`, `queries.ts`,
 `smart-out-var.ts`, `chip-ram.ts` (exact resident chip-RAM).
 
-### `src/fileio/` — `akp.ts` / `aki.ts` patch & instrument (de)serialisation.
+### `src/fileio/` — `akp.ts` / `aki.ts` patch & instrument (de)serialisation, plus
+`sections.ts`: AmigaKlang V1.5's tagged sections (patterns, imports 9–12 + ADPCM
+flags, bytebeat formulas, exe text). Layout in [format-notes.md](format-notes.md).
 
 ### `src/schema/` — `op-metadata.ts`: the single source of truth for operators
 (codes, names, categories, param widgets). The picker and per-row param controls

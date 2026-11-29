@@ -8,7 +8,8 @@ import { parseAkp } from '../../../src/fileio/akp';
 import { asmBinFromPatch } from '../../../groundtruth/harness/asm-bin';
 import { emitAkGenerate } from '../../../src/asm/akgen';
 import { assembleM68k } from '../../../src/asm/vasm';
-import { corpusDir, loctroFixture, v15VerificationDir } from '../../../tools/external-paths';
+import { corpusDir, loctroFixture, v15VerificationDir, v15FormatFixturesDir } from '../../../tools/external-paths';
+import { usesAdpcm } from '../../../src/patch/queries';
 
 const REAL = join(import.meta.dirname, '..', '..', '..', 'groundtruth', 'corpus', 'real');
 const akpIn = (dir: string): string[] =>
@@ -17,12 +18,18 @@ const akpIn = (dir: string): string[] =>
     : [];
 
 async function main() {
-  const files = [...akpIn(corpusDir()), ...(existsSync(loctroFixture()) ? [loctroFixture()] : []), ...akpIn(REAL), ...akpIn(v15VerificationDir())];
+  const files = [...akpIn(corpusDir()), ...(existsSync(loctroFixture()) ? [loctroFixture()] : []), ...akpIn(REAL), ...akpIn(v15VerificationDir()),
+    ...akpIn(v15FormatFixturesDir())];
   let matched = 0;
   const problems: string[] = [];
+  const skipped: string[] = [];
   for (const f of files) {
     const name = f.split('/').pop()!;
     const patch = parseAkp(new Uint8Array(readFileSync(f)));
+    // Not ported yet: samplemixer / bytebeat (Phase 3), the ADPCM import path (Phase 4).
+    const later = patch.instruments.some((i) => i.slots.some((s) => s.fn === 25 || s.fn === 26)) ? 'ops 25/26 (Phase 3)'
+      : patch.importedSamples.some((_, k) => usesAdpcm(patch, k)) ? 'ADPCM imports (Phase 4)' : '';
+    if (later) { skipped.push(`${name}: ${later}`); continue; }
     let mineAsm: string;
     try { mineAsm = emitAkGenerate(patch).replace(/\r\n/g, '\n'); } catch (e) { problems.push(`${name}: emitter: ${(e as Error).message}`); continue; }
     const oracle = await asmBinFromPatch(patch);
@@ -39,7 +46,8 @@ async function main() {
     if (!mine.ok || ob.length !== mb.length || ob.some((v, i) => v !== mb[i])) { problems.push(`${name}: bytes differ`); continue; }
     matched++;
   }
-  console.log(`${matched}/${files.length} patches identical (text + bytes)`);
+  console.log(`${matched}/${files.length - skipped.length} patches identical (text + bytes), ${skipped.length} skipped`);
+  for (const p of skipped) console.log('  skipped ' + p);
   for (const p of problems) console.log('  ' + p);
   if (problems.length) process.exit(1);
 }

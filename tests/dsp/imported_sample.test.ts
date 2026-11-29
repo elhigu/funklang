@@ -23,7 +23,7 @@ function patchWithImport(
   ins.slots = [
     { ...emptySlot(), outVar: 1, fn: 20, gain: impIdx },
   ];
-  p.importedSamples[impIdx] = { name: 'imp', data: bytes };
+  p.importedSamples[impIdx] = { name: 'imp', data: bytes, adpcm: false };
   return p;
 }
 

@@ -12,19 +12,22 @@
 //     The original saver ALWAYS writes them; we also always write 8 entries so
 //     freshly-saved files round-trip exactly even if the loaded patch didn't have
 //     the block.
+//   - then AmigaKlang V1.5's optional tagged sections (patterns, imports 9–12 +
+//     ADPCM flags, bytebeat formulas, exe text) — see sections.ts.
 
 import { BinReader, BinWriter } from './binio';
 import { diskSlots, applyLoadRules } from './disk-slots';
+import { readImport, readSections, writeImport, writeSections } from './sections';
 import {
   AKP_MAGIC,
   N_IMPORTS,
   N_INSTRUMENTS,
+  N_LEGACY_IMPORTS,
   N_SLOTS_MAX,
-  emptyImportedSample,
   emptyInstrument,
-  emptySlot,
+  emptyPatch,
 } from '../patch/types';
-import type { ImportedSample, Instrument, Patch, Slot } from '../patch/types';
+import type { Instrument, Patch, Slot } from '../patch/types';
 
 function readSlot(r: BinReader, ins: Instrument): Slot {
   const slot: Slot = {
@@ -85,21 +88,25 @@ function isEmptySlot(s: Slot): boolean {
   );
 }
 
-function readInstrument(r: BinReader): Instrument {
+/** Reads one instrument; returns its 20 raw on-disk slots (trimmed later by `trimSlots`). */
+function readInstrument(r: BinReader): { ins: Instrument; raw: Slot[] } {
   const ins = emptyInstrument(r.cstr());
   ins.sampleLength = r.i32();
-  const slots: Slot[] = [];
+  const raw: Slot[] = [];
   for (let i = 0; i < N_SLOTS_MAX; i++) {
-    slots.push(readSlot(r, ins));
+    raw.push(readSlot(r, ins));
   }
   // AmigaKlang V1.5 load rules (loop normalised, misplaced loop_gen inert).
-  applyLoadRules(ins, slots);
-  // Trim trailing all-zero slots from the in-memory model so the editor only
-  // surfaces filled rows. The serializer always re-pads back to 20.
+  applyLoadRules(ins, raw);
+  return { ins, raw };
+}
+
+/** Trim trailing all-zero slots from the in-memory model so the editor only
+ *  surfaces filled rows. The serializer always re-pads back to 20. */
+export function trimSlots(slots: Slot[]): Slot[] {
   let end = slots.length;
   while (end > 0 && isEmptySlot(slots[end - 1]!)) end--;
-  ins.slots = slots.slice(0, end);
-  return ins;
+  return slots.slice(0, end);
 }
 
 function writeInstrument(w: BinWriter, ins: Instrument): void {
@@ -118,26 +125,22 @@ export function parseAkp(bytes: Uint8Array): Patch {
       `bad magic: got 0x${(magic >>> 0).toString(16)} expected 0x${AKP_MAGIC.toString(16)} (.akp)`,
     );
   }
-  const instruments: Instrument[] = [];
+  // V1.5 LoadPatch starts from a cleared patch: default import names, patterns
+  // and exe text unless a section says otherwise.
+  const patch = emptyPatch();
+  const raw: Slot[][] = [];
   for (let i = 0; i < N_INSTRUMENTS; i++) {
-    instruments.push(readInstrument(r));
-  }
-  const importedSamples: ImportedSample[] = [];
-  for (let i = 0; i < N_IMPORTS; i++) {
-    importedSamples.push(emptyImportedSample());
+    const got = readInstrument(r);
+    patch.instruments[i] = got.ins;
+    raw.push(got.raw);
   }
   // Optional block: only present if more bytes remain.
   if (!r.eof) {
-    for (let k = 0; k < N_IMPORTS; k++) {
-      const name = r.cstr();
-      const len = r.i32();
-      const data = r.bytes_(len);
-      // Int8Array view over the same bytes (preserves length & sign for .NET sbyte interop)
-      const i8 = new Int8Array(data.buffer, data.byteOffset, data.byteLength);
-      importedSamples[k] = { name, data: i8 };
-    }
+    for (let k = 0; k < N_LEGACY_IMPORTS; k++) readImport(r, patch.importedSamples[k]!);
   }
-  return { instruments, importedSamples };
+  readSections(r, patch, raw);
+  for (let i = 0; i < N_INSTRUMENTS; i++) patch.instruments[i]!.slots = trimSlots(raw[i]!);
+  return patch;
 }
 
 export function serializeAkp(patch: Patch): Uint8Array {
@@ -149,19 +152,14 @@ export function serializeAkp(patch: Patch): Uint8Array {
     );
   }
   for (const ins of patch.instruments) writeInstrument(w, ins);
-  // Always write 8 imported-sample entries (matches the original saver, which
-  // writes them unconditionally). Empty samples = empty name + length 0.
+  // Always write the 8 legacy imported-sample entries (matches the original
+  // saver, which writes them unconditionally); slots 9–12 go in AKIM.
   if (patch.importedSamples.length !== N_IMPORTS) {
     throw new Error(
       `expected ${N_IMPORTS} imported samples, got ${patch.importedSamples.length}`,
     );
   }
-  for (const s of patch.importedSamples) {
-    w.cstr(s.name);
-    w.i32(s.data.length);
-    if (s.data.length > 0) {
-      w.bytes_(new Uint8Array(s.data.buffer, s.data.byteOffset, s.data.byteLength));
-    }
-  }
+  for (let k = 0; k < N_LEGACY_IMPORTS; k++) writeImport(w, patch.importedSamples[k]!);
+  writeSections(w, patch);
   return w.toUint8();
 }

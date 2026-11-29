@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { join } from 'node:path';
-import { refRenderV15, refRenderWideV15, refScriptV15, hasRefrenderV15 } from './refrender-v15';
+import { readFileSync } from 'node:fs';
+import { refRenderV15, refRenderWideV15, refScriptV15, hasRefrenderV15, v15FormatFixtures } from './refrender-v15';
 import { corpusDir, hasCorpus } from '../../tools/external-paths';
 
 describe.skipIf(!hasRefrenderV15() || !hasCorpus())('V1.5 oracle harness', () => {
@@ -25,5 +26,23 @@ describe.skipIf(!hasRefrenderV15() || !hasCorpus())('V1.5 oracle harness', () =>
     const s = refScriptV15(colombia());
     expect(s.split('\n')[0]).toMatch(/^\d+(, \d+)*\r?$/);
     expect(s).toContain('$ ');
+  });
+});
+
+describe.skipIf(v15FormatFixtures('.akp').length === 0)('V1.5-written file-format fixtures (make-fixtures)', () => {
+  const tag = (s: string): Buffer => Buffer.from(s, 'latin1');
+  const file = (name: string): Buffer =>
+    readFileSync(v15FormatFixtures(name.endsWith('.aki') ? '.aki' : '.akp').find((f) => f.endsWith(`/${name}`))!);
+
+  it('all-sections.akp carries the four V1.5 tags, in write order', () => {
+    const b = file('all-sections.akp');
+    const at = ['AKSQ', 'AKIM', 'AKBB', 'AKTX'].map((t) => b.indexOf(tag(t)));
+    expect(at.every((x) => x > 0)).toBe(true);
+    expect([...at].sort((x, y) => x - y)).toEqual(at);
+  });
+
+  it('bytebeat.aki has the AKBB tail after the 668-byte body; plain.aki is 668 bytes', () => {
+    expect(file('bytebeat.aki').subarray(668, 672).toString('latin1')).toBe('AKBB');
+    expect(file('plain.aki').length).toBe(668);
   });
 });

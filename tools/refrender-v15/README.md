@@ -9,10 +9,15 @@ A tiny .NET 8 console app that loads a patch into the **real** V1.5
 | `wide` | `Renderer.RenderWide` 16-bit samples: 31 × (int32 LE length, int16 LE…) |
 | `script` | `ExeCreator.BuildScript` — the `script.txt` aklang2asm consumes |
 | `save` | `PatchFile.SavePatch` after loading — the `.akp` bytes V1.5 writes |
+| `make-fixtures <outDir>` | writes `.akp` / `.aki` files that use the V1.5 file sections (patterns, imports 9–12 + ADPCM flags, bytebeat formulas, exe text), built with the Core API and saved by `PatchFile.SavePatch` / `SaveInstrument` |
 
 The DLL is extracted from the V1.5 single-file `AmigaKlang.exe` bundle and is
 **never committed**. Its location comes from `tools/external-paths.ts`
 (`AKLANG_V15_CORE_DLL`, default `../reference/AmigaKlang-v15-bundle/`).
+
+`npm run oracle:build` also runs `make-fixtures` into `tools/external-paths.ts`
+`v15FormatFixturesDir()` (`AKLANG_V15_FORMAT_FIXTURES`, default
+`../reference/groundtruth-scratch/v15-format/`, outside the repo).
 
 Build: `npm run oracle:build` (needs a .NET 8 SDK: `DOTNET`, `dotnet` on PATH,
 or a nix-store `dotnet-sdk-wrapped-8*`). Tests that need it skip when
