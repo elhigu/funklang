@@ -945,7 +945,10 @@ function renderRow(
     const next = resetSlotForOp(slot, code);
     // Apply each changed field via setSlotParam so model events fire properly
     // (one event per write is fine — the listener debounces redraw).
-    for (const key of Object.keys(next) as Array<keyof Slot>) {
+    // Union of both key sets: an optional field the new op drops (a bytebeat
+    // formula) is cleared too.
+    const keys = new Set([...Object.keys(slot), ...Object.keys(next)] as Array<keyof Slot>);
+    for (const key of keys) {
       if (next[key] !== slot[key]) {
         model.setSlotParam(instrIdx, slotIdx, key, next[key]);
       }

@@ -71,18 +71,25 @@ describe('op-picker', () => {
     document.querySelector('.op-picker-cancel')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   });
 
-  for (const [code, name] of [[25, 'samplemixer'], [26, 'bytebeat']] as const) {
-    it(`${name} (fn=${code}, AmigaKlang V1.5) is listed but unsupported until it is ported`, () => {
-      const d = OP_DEFS.find((o) => o.code === code)!;
-      expect(d.name).toBe(name);
-      expect(d.unsupported).toBe(true);
-      void pickOp();
-      const card = document.querySelector(`[data-op-code="${code}"]`) as HTMLButtonElement;
-      expect(card.disabled).toBe(true);
-      expect(card.classList.contains('op-picker-card-unsupported')).toBe(true);
-      document.querySelector('.op-picker-cancel')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-  }
+  it('bytebeat (fn=26, AmigaKlang V1.5) is a normal, selectable card', () => {
+    const d = OP_DEFS.find((o) => o.code === 26)!;
+    expect(d.name).toBe('bytebeat');
+    expect(d.unsupported).toBeFalsy();
+    void pickOp();
+    const card = document.querySelector('[data-op-code="26"]') as HTMLButtonElement;
+    expect(card.disabled).toBe(false);
+    document.querySelector('.op-picker-cancel')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+
+  it('samplemixer (fn=25) is not offered: funklang has no pattern editor', () => {
+    const d = OP_DEFS.find((o) => o.code === 25)!;
+    expect(d.name).toBe('samplemixer');
+    expect(d.unsupported).toBeFalsy();
+    expect(d.notInPicker).toBe(true);
+    void pickOp();
+    expect(document.querySelector('[data-op-code="25"]')).toBeNull();
+    document.querySelector('.op-picker-cancel')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
 
   it('disabledOf greys an op out and prevents picking it (used for loop_gen)', async () => {
     let resolved: number | null | undefined;

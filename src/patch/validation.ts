@@ -1,6 +1,7 @@
 // Per-instrument validation. Used by the sidebar to flash a row RED when
 // any of its slots reference a variable that NO slot writes (true silence),
-// or when a clone/chordgen targets an out-of-order source instrument.
+// or when a clone/chordgen targets an out-of-order source instrument, or a
+// V1.5 Sample Mixer / Bytebeat slot has V1.5's error (see slotError).
 //
 // A read of a variable written only by a LATER slot is NOT an error: the DSP
 // variable bank persists across samples, so it picks up that slot's previous-
@@ -11,6 +12,34 @@
 import { opByCode } from '../schema/op-metadata';
 import { isValidCloneSource } from './clone-graph';
 import type { Patch, Slot } from './types';
+import { bytebeatError } from '../dsp/bytebeat';
+import { highestPatternInstrument, mixerPattern } from '../dsp/sequencer';
+
+const hex2 = (n: number): string => n.toString(16).toUpperCase().padStart(2, '0');
+
+/**
+ * AmigaKlang V1.5 `Validation.SlotError` for its two new ops (the message V1.5
+ * shows), or null:
+ * - Sample Mixer (25): its pattern may only name instruments rendered before it;
+ * - Bytebeat (26): the formula must parse.
+ */
+export function slotError(patch: Patch, instrIdx: number, slot: Slot): string | null {
+  if (slot.fn === 25) {
+    const num3 = mixerPattern(slot.gainVal);
+    const pattern = patch.patterns?.[num3];
+    const num4 = pattern ? highestPatternInstrument(pattern) : 0;
+    if (num4 > instrIdx) {
+      return instrIdx !== 0
+        ? `Pattern ${hex2(num3)} uses instrument ${hex2(num4)}, which is rendered after this one. Use instruments 01-${hex2(instrIdx)}.`
+        : 'The Sample Mixer can only mix instruments rendered before it: not available in instrument 1.';
+    }
+  }
+  if (slot.fn === 26) {
+    const error = bytebeatError(slot.formula);
+    if (error !== null) return `Formula: ${error}.`;
+  }
+  return null;
+}
 
 export function isInstrumentValid(patch: Patch, instrIdx: number): boolean {
   const ins = patch.instruments[instrIdx];
@@ -23,6 +52,7 @@ export function isInstrumentValid(patch: Patch, instrIdx: number): boolean {
   for (const slot of ins.slots) {
     if (slot.fn === 0) continue;       // empty slot — UI hides it
     if (!slotIsValid(slot, instrIdx, written)) return false;
+    if (slotError(patch, instrIdx, slot) !== null) return false;
   }
   return true;
 }
