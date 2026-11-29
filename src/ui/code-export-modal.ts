@@ -4,9 +4,10 @@
 // port) for the current patch, the EXACT assembled .bin size (vasm-WASM,
 // computed live), and download buttons for .asm / .bin / .mod — plus, when the
 // patch has imports, Isamp.raw (the external sample data AK_Generate's a2 points
-// at, V1.5 `ExeCreator.BuildImportedSamples`) — all client-side. Presentation only; pattern follows size-breakdown-modal.ts.
+// at, V1.5 `ExeCreator.BuildImportedSamples`) — and V1.5's two other asm exports,
+// exemusic16.asm (aklang2asm -unz) and arcmusic.asm (-arm) — all client-side. Presentation only; pattern follows size-breakdown-modal.ts.
 import type { Patch } from '../patch/types';
-import { emitAkGenerate } from '../asm/akgen';
+import { emitAkGenerate, emitAkGenerateUnz, emitArmGenerate } from '../asm/akgen';
 import { patchSlotErrors } from '../patch/validation';
 import { emitMod } from '../codegen/mod';
 import { assembleBin } from '../asm/assemble-bin';
@@ -63,6 +64,13 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
               <button id="dl-mod">⬇ .mod</button>
             </span>
           </div>
+          <div class="code-export-row">
+            <span>other aklang2asm 1.23 targets (asm text):</span>
+            <span class="code-export-actions">
+              <button id="dl-asm16">⬇ exemusic16.asm (UNZ 16-bit)</button>
+              <button id="dl-asm-arm">⬇ arcmusic.asm (Archimedes)</button>
+            </span>
+          </div>
           ${isampLen > 0 ? `<div class="code-export-row">
             <span>external samples (a2): <strong>${isampLen} bytes</strong> — delta-coded imports, then ADPCM</span>
             <span class="code-export-actions"><button id="dl-isamp" title="The imported-sample data AK_Generate reads through a2 (AmigaKlang V1.5's Isamp.raw)">⬇ Isamp.raw</button></span>
@@ -78,6 +86,19 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
     const asmBtn = overlay.querySelector('#dl-asm') as HTMLButtonElement;
     if (failure) asmBtn.disabled = true;
     else asmBtn.addEventListener('click', () => download('exemusic.asm', asm, 'text/plain'));
+    // V1.5 "Export ASM Source (16 bit)" / "(Archimedes)": refused like the asm, and where
+    // aklang2asm itself refuses the patch for that target (the reason is the tooltip).
+    const textExport = (sel: string, file: string, what: string, gen: (p: Patch) => string): void => {
+      const btn = overlay.querySelector(sel) as HTMLButtonElement;
+      let text = '';
+      let why = failure;
+      if (!why) { try { text = gen(patch); } catch (e) { why = (e as Error).message; } }
+      if (why) { btn.disabled = true; btn.title = why; return; }
+      btn.title = what;
+      btn.addEventListener('click', () => download(file, text, 'text/plain'));
+    };
+    textExport('#dl-asm16', 'exemusic16.asm', 'aklang2asm -unz: 16-bit samples, one routine per instrument (Platon42\'s UNZ player)', emitAkGenerateUnz);
+    textExport('#dl-asm-arm', 'arcmusic.asm', 'aklang2asm -arm: ARM code for the Acorn Archimedes (vasm), 8-bit samples', (p) => emitArmGenerate(p));
     // .mod is built on demand (renders all 31 instruments) so the modal opens fast.
     (overlay.querySelector('#dl-mod') as HTMLButtonElement).addEventListener('click', () => download('exemusic.mod', emitMod(patch), 'application/octet-stream'));
     overlay.querySelector('#dl-isamp')?.addEventListener('click', () =>

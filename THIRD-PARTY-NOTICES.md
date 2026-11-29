@@ -86,7 +86,15 @@ code-generation approach are the original authors' work.
 - **Author:** **Dan / Lemon.**
 - **Use in funklang:** `src/asm/akgen/` reproduces Aklang2Asm's `AK_Generate` m68k
   output **byte-for-byte** (a clean TypeScript reimplementation; none of the original
-  .NET tool's code or binary is included).
+  .NET tool's code or binary is included), and its `-unz` (16-bit, for Platon42's UNZ
+  player) and `-arm` outputs text-for-text.
+
+### ArchieKlang (ARM generator)
+- **Author:** **kieran / Bitshifters** — akp2arc.py / Aklang2Acorn.py,
+  https://github.com/kieranhj/archieklang.
+- **Use in funklang:** Aklang2Asm 1.23's `-arm` generator is Dan/Lemon's port of it;
+  `src/asm/akgen/arm.ts` reimplements that generator's output (`arcmusic.asm`, ARM code for
+  the Acorn Archimedes) text-for-text. No ArchieKlang code is included.
 
 ### 4Klang (lineage)
 - **Author:** **Gopher / Alcatraz.** The modular-synth approach AmigaKlang follows.
