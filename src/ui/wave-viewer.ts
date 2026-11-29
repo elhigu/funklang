@@ -14,6 +14,13 @@ export interface WaveViewerOptions {
    *  refresh" work — emitting a structure event during onLoopChange
    *  would destroy the canvas mid-drag and break the drag handler. */
   onLoopCommit?: (() => void) | undefined;
+  /** Trim mode (the SAMPLES popup): the band is a [start, end) selection with a
+   *  draggable handle at each edge (mouse, or one finger). `onChange` gets the
+   *  proposed position of the handle being dragged and returns the clamped
+   *  selection to show (null = leave it as it was) — the handles stop there. */
+  trim?: {
+    onChange: (start: number, end: number, moving: 'start' | 'end') => { start: number; end: number } | null;
+  } | undefined;
 }
 
 export interface WaveViewer {
@@ -39,6 +46,8 @@ export interface WaveViewer {
         }
       | undefined,
   ): void;
+  /** Trim mode: set the selection (null hides it). */
+  setTrim(sel: { start: number; end: number } | null): void;
   destroy(): void;
 }
 
@@ -46,7 +55,7 @@ const W = 800;
 const H = 140;
 
 interface DragState {
-  kind: 'pan' | 'loop-start';
+  kind: 'pan' | 'loop-start' | 'trim-start' | 'trim-end';
   startX: number;
   startStart: number;
   startEnd: number;
@@ -59,6 +68,8 @@ interface DragState {
 // loop edge and shows an `ew-resize` cursor while the mouse is inside
 // this zone, so the user can SEE that the edge is grabbable.
 const EDGE_PX = 12;
+/** A fingertip is wider than a mouse pointer: the trim handles' touch hit zone. */
+const TOUCH_EDGE_PX = 24;
 
 /** Tightest zoom-in: never show fewer than this many samples. */
 const MIN_SPAN = 16;
@@ -126,6 +137,8 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
   // Authoritative instrument sample length for the meta line; falls back
   // to the rendered buffer's length when the caller didn't pass one.
   let instrumentLength: number | null = null;
+  const trimMode = !!opts.trim;
+  let trim: { start: number; end: number } | null = null;
 
   // View window over `sample` in source-sample indices.
   let viewStart = 0;
@@ -144,15 +157,18 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
       height: H,
       start: viewStart,
       end: viewEnd,
-      loopRegion: (showLoop && loopLength > 0)
-        ? { start: loopOffset, end: loopOffset + loopLength }
-        : undefined,
+      loopRegion: trimMode
+        ? (trim ? { start: trim.start, end: trim.end } : undefined)
+        : (showLoop && loopLength > 0)
+          ? { start: loopOffset, end: loopOffset + loopLength }
+          : undefined,
     });
     const reportedLen = instrumentLength ?? sample.length;
     meta.textContent =
       `len ${reportedLen} · view ${viewStart}–${viewEnd}` +
       (stats ? ` · min ${stats.min} max ${stats.max}` : '') +
-      ((showLoop && loopLength > 0) ? ` · loop ${loopOffset}+${loopLength}` : '');
+      ((!trimMode && showLoop && loopLength > 0) ? ` · loop ${loopOffset}+${loopLength}` : '') +
+      (trimMode && trim ? ` · trim ${trim.start}–${trim.end} (${trim.end - trim.start})` : '');
   };
 
   const xToSample = (clientX: number): number => {
@@ -164,6 +180,26 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
     const rect = canvas.getBoundingClientRect();
     const ratio = (sIdx - viewStart) / Math.max(1, viewEnd - viewStart);
     return ratio * rect.width;
+  };
+
+  /** Which trim handle (if any) is within `px` of a client x. */
+  const trimEdgeAt = (clientX: number, px: number): 'start' | 'end' | null => {
+    if (!trim) return null;
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const ds = Math.abs(x - sampleToX(trim.start));
+    const de = Math.abs(x - sampleToX(trim.end));
+    if (ds > px && de > px) return null;
+    return ds <= de ? 'start' : 'end';
+  };
+  /** Drag a trim handle by `dxSamples` from where the drag began; the host clamps. */
+  const moveTrim = (d: DragState, dxSamples: number): void => {
+    const moving = d.kind === 'trim-start' ? 'start' : 'end';
+    const s0 = d.startLoopOfs, e0 = d.startLoopLen; // trim drags reuse these as start / end
+    const ps = moving === 'start' ? Math.round(s0 + dxSamples) : s0;
+    const pe = moving === 'end' ? Math.round(e0 + dxSamples) : e0;
+    const next = opts.trim!.onChange(ps, pe, moving);
+    if (next) { trim = next; paint(); }
   };
 
   canvas.addEventListener('wheel', (e) => {
@@ -189,6 +225,10 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
   canvas.addEventListener('mousemove', (e) => {
     if (drag) return;            // active drag owns the cursor
     if (!sample) { canvas.style.cursor = ''; return; }
+    if (trimMode) {
+      canvas.style.cursor = trimEdgeAt(e.clientX, EDGE_PX) ? 'ew-resize' : '';
+      return;
+    }
     if (showLoop && loopLength > 0) {
       const xL = sampleToX(loopOffset);
       const rect = canvas.getBoundingClientRect();
@@ -201,6 +241,15 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
   canvas.addEventListener('mousedown', (e) => {
     if (!sample) return;
     e.preventDefault();
+    const edge = trimMode ? trimEdgeAt(e.clientX, EDGE_PX) : null;
+    if (edge && trim) {
+      drag = {
+        kind: edge === 'start' ? 'trim-start' : 'trim-end', startX: e.clientX,
+        startStart: viewStart, startEnd: viewEnd,
+        startLoopOfs: trim.start, startLoopLen: trim.end,
+      };
+      return;
+    }
     // Edge-detect the LEFT loop handle (loopOffset). The right edge is
     // pinned to the sample end (loopLength is derived) so we don't
     // listen for drags there.
@@ -228,7 +277,9 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
     const rect = canvas.getBoundingClientRect();
     const span = drag.startEnd - drag.startStart;
     const dxSamples = ((e.clientX - drag.startX) / rect.width) * span;
-    if (drag.kind === 'pan') {
+    if (drag.kind === 'trim-start' || drag.kind === 'trim-end') {
+      moveTrim(drag, dxSamples);
+    } else if (drag.kind === 'pan') {
       let s = Math.round(drag.startStart - dxSamples);
       let ee = s + span;
       if (s < 0) { ee -= s; s = 0; }
@@ -270,7 +321,21 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
     x: (t[0]!.clientX + t[1]!.clientX) / 2,
     y: (t[0]!.clientY + t[1]!.clientY) / 2,
   });
+  let touchDrag: DragState | null = null;
   canvas.addEventListener('touchstart', (e) => {
+    if (trimMode && sample && trim && e.touches.length === 1) {
+      const t0 = e.touches[0]!;
+      const edge = trimEdgeAt(t0.clientX, TOUCH_EDGE_PX);
+      if (edge) {
+        e.preventDefault();
+        touchDrag = {
+          kind: edge === 'start' ? 'trim-start' : 'trim-end', startX: t0.clientX,
+          startStart: viewStart, startEnd: viewEnd, startLoopOfs: trim.start, startLoopLen: trim.end,
+        };
+        return;
+      }
+    }
+    touchDrag = null;
     if (!sample || e.touches.length !== 2) return;
     e.preventDefault();
     const rect = canvas.getBoundingClientRect();
@@ -279,6 +344,13 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
     pinch = { startView: { start: viewStart, end: viewEnd }, focusFrac, startCx: c.x, startCy: c.y };
   }, { passive: false });
   canvas.addEventListener('touchmove', (e) => {
+    if (touchDrag && sample && e.touches.length === 1) {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const span = touchDrag.startEnd - touchDrag.startStart;
+      moveTrim(touchDrag, ((e.touches[0]!.clientX - touchDrag.startX) / rect.width) * span);
+      return;
+    }
     if (!pinch || !sample || e.touches.length !== 2) return;
     e.preventDefault();
     const rect = canvas.getBoundingClientRect();
@@ -290,7 +362,10 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
     viewEnd = v.end;
     paint();
   }, { passive: false });
-  const endPinch = (e: TouchEvent): void => { if (e.touches.length < 2) pinch = null; };
+  const endPinch = (e: TouchEvent): void => {
+    if (e.touches.length < 2) pinch = null;
+    if (e.touches.length === 0) touchDrag = null;
+  };
   canvas.addEventListener('touchend', endPinch);
   canvas.addEventListener('touchcancel', endPinch);
 
@@ -315,6 +390,10 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
         viewStart = 0;
         viewEnd = 0;
       }
+      paint();
+    },
+    setTrim(sel) {
+      trim = sel ? { start: sel.start, end: sel.end } : null;
       paint();
     },
     destroy() {
