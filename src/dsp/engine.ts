@@ -31,6 +31,7 @@ import { applyLoopGen, shouldRunLoopGen } from './ops/loop_gen';
 import type { RenderResult, OpFn } from './types';
 import { tryParseBytebeat, compileBytebeat } from './bytebeat';
 import { mixerPattern } from './sequencer';
+import { importPlaybackData } from './adpcm';
 
 const NOISE_SEED: readonly [number, number, number] = [0x67452301 | 0, 0xefcdab89 | 0, 0];
 
@@ -108,8 +109,9 @@ function cacheKey(patch: Patch, idx: number, ins: Instrument, touch: Touch, carr
       const r = src < idx ? results[src] : null;
       deps.push(src, r ? idOf(r) : 0, patch.instruments[src]?.sampleLength ?? 0);
     } else if (s.fn === 20) {
-      const d = patch.importedSamples[s.gain]?.data;
-      imports.push(s.gain, d ? idOf(d) : 0, d?.length ?? 0);
+      const imp = patch.importedSamples[s.gain];
+      const d = imp?.data;
+      imports.push(s.gain, d ? idOf(d) : 0, d?.length ?? 0, imp?.adpcm ? 1 : 0);
     }
   }
   const carriedIn = [
@@ -127,7 +129,11 @@ function renderOne(patch: Patch, idx: number, ins: Instrument, carried: Carried,
   const slotTaps = ins.slots.map(() => new Int16Array(total));
   const state = newOpState();
   state.sampleLength = ins.sampleLength;
-  state.importedSamples = patch.importedSamples;
+  // An ADPCM slot plays its decoded data, like V1.5 (the patch keeps the 8-bit original).
+  state.importedSamples = patch.importedSamples.map((imp) => {
+    const data = importPlaybackData(imp);
+    return data ? { data } : undefined;
+  });
   // Carried state lives in the shared arrays / scalars for the duration of the
   // instrument; the caller copies them back out.
   state.noise_x1 = carried.noise[0];

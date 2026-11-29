@@ -124,3 +124,18 @@ export function adpcmDecode(packed: Uint8Array, length: number): Int8Array {
 export function adpcmRoundTrip(data: Int8Array): Int8Array {
   return adpcmDecode(adpcmEncode(data), data.length);
 }
+
+const playback = new WeakMap<Int8Array, Int8Array>();
+
+/**
+ * The bytes op 20 reads for an import slot (V1.5 `Renderer.PrepareImports` /
+ * `ImportData`): the 8-bit data itself, or — for a slot flagged ADPCM that holds
+ * data (`Patch.UsesAdpcm`) — its ADPCM round trip, memoised per data array.
+ */
+export function importPlaybackData(imp: { data: Int8Array; adpcm: boolean } | undefined): Int8Array | undefined {
+  if (!imp) return undefined;
+  if (!imp.adpcm || imp.data.length === 0) return imp.data;
+  let d = playback.get(imp.data);
+  if (!d) { d = adpcmRoundTrip(imp.data); playback.set(imp.data, d); }
+  return d;
+}

@@ -88,9 +88,10 @@ export interface OpState {
   mixSources: ReadonlyArray<Int8Array | null>;
   mixer: { src: Int32Array; pos: Float64Array; step: Int32Array; vol: Int32Array; last: Int32Array };
 
-  // Imported-sample data, indexed 0..7. Engine copies a reference from
-  // the enclosing patch before the per-tick loop so imported_sample (op
-  // 20) can read without needing access to the full Patch object.
+  // Imported-sample playback data, indexed 0..11: the 8-bit import, or its
+  // ADPCM round trip for an ADPCM slot (adpcm.ts `importPlaybackData`). The
+  // engine fills it before the per-tick loop so imported_sample (op 20) can
+  // read without needing access to the full Patch object.
   importedSamples: ReadonlyArray<{ data: Int8Array } | undefined>;
 }
 

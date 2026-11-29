@@ -9,7 +9,6 @@ import { createHash } from 'node:crypto';
 import { parseAkp } from '../../src/fileio/akp';
 import { renderPatch } from '../../src/dsp/engine';
 import { refRenderV15, hasRefrenderV15, v15FormatFixtures } from '../_helpers/refrender-v15';
-import { usesAdpcm } from '../../src/patch/queries';
 import type { Patch } from '../../src/patch/types';
 import { corpusDir, loctroFixture, hasCorpus, hasLoctro, v15VerificationDir } from '../../tools/external-paths';
 
@@ -35,13 +34,10 @@ if (enabled) {
 
 /**
  * Why funklang does not (yet) match V1.5 for an instrument, or '' when it must:
- * - vocoder (24) is deliberately unsupported (klang-behavior.md, 2026-05-29);
- * - an ADPCM-flagged import plays V1.5's decoded ADPCM, funklang the 8-bit
- *   original until Phase 4 ports the decoder.
+ * vocoder (24) is deliberately unsupported (klang-behavior.md, 2026-05-29).
  */
-function notYetExact(patch: Patch, slots: { fn: number; gain: number }[]): string {
+function notYetExact(_patch: Patch, slots: { fn: number; gain: number }[]): string {
   if (slots.some((s) => s.fn === 24)) return 'vocoder is unsupported';
-  if (slots.some((s) => s.fn === 20 && usesAdpcm(patch, s.gain))) return 'ADPCM import decode: Phase 4';
   return '';
 }
 

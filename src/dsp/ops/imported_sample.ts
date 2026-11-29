@@ -9,7 +9,7 @@
 // Source: dsp-reference.md §6 / refrender.c case 20 lines 509-518.
 //
 // Args:
-//   imp = slot.gain      (import index 0..7)
+//   imp = slot.gain      (import index 0..11)
 //   smp = current tick t
 //
 // Returns the imported byte at offset `smp` sign-extended into the high
@@ -17,8 +17,9 @@
 // range. NOTE: refrender reads imports[imp].data after delta-decode;
 // however .akp stores RAW bytes (Form1 does NOT delta-encode on save —
 // only the .raw export does), so refrender was patched to NOT delta-
-// decode either. The JS engine just reads `patch.importedSamples[imp].data`
-// directly.
+// decode either. The JS engine reads `patch.importedSamples[imp].data` —
+// or, for a slot flagged ADPCM, its ADPCM round trip (V1.5
+// `Renderer.PrepareImports`; see ../adpcm.ts `importPlaybackData`).
 
 import type { OpFn } from '../types';
 import { toI16 } from './_helpers';
