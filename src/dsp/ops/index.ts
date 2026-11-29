@@ -28,6 +28,7 @@ import { op_reverb } from './reverb';
 import { op_chordgen } from './chordgen';
 import { op_clone } from './clone';
 import { op_imported_sample } from './imported_sample';
+import { op_bytebeat } from './bytebeat';
 
 export const OPS: Record<number, OpFn> = {
   1: op_vol,
@@ -62,8 +63,8 @@ export const OPS: Record<number, OpFn> = {
   // has no implementation in synthnodes.h. refrender.c case 24 returns 0.
   // We register it explicitly so the engine doesn't drop the slot's tap.
   24: () => 0,
-  // Codes 25 (samplemixer) and 26 (bytebeat) are AmigaKlang V1.5 ops that
-  // funklang loads and saves but does not render yet (Phase 3): silent, like 24.
+  // Code 25 (samplemixer) is an AmigaKlang V1.5 op funklang loads and saves but
+  // does not render yet: silent, like 24.
   25: () => 0,
-  26: () => 0,
+  26: op_bytebeat,
 };

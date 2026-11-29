@@ -75,6 +75,10 @@ export interface OpState {
   // clone (op 17): per-slot 16.16 playback position, reset per instrument.
   clonepos: Float64Array;
 
+  // bytebeat (op 26): each slot's parsed formula (V1.5 `PrepareFormulas`), null
+  // when the slot is no bytebeat or its formula does not parse (silent).
+  bytebeat: Array<((t: number) => number) | null>;
+
   // Imported-sample data, indexed 0..7. Engine copies a reference from
   // the enclosing patch before the per-tick loop so imported_sample (op
   // 20) can read without needing access to the full Patch object.

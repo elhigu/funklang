@@ -58,6 +58,8 @@ export function newOpState(): OpState {
     cloneBuffers: new Map<number, Int8Array>(),
     // clone: per-slot 16.16 playback position (V1.5 `Dsp.clonepos`, long[16]).
     clonepos: new Float64Array(N_SLOTS_MAX),
+    // Engine fills in each bytebeat slot's compiled formula.
+    bytebeat: [],
     // Engine fills with reference to patch.importedSamples for op 20.
     importedSamples: [],
   };

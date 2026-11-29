@@ -27,6 +27,7 @@ import { OPS } from './ops/index';
 import { newOpState, cmbRowsFor, N_CMB_ROWS, N_DLY_ROWS } from './state';
 import { applyLoopGen, shouldRunLoopGen } from './ops/loop_gen';
 import type { RenderResult, OpFn } from './types';
+import { tryParseBytebeat, compileBytebeat } from './bytebeat';
 
 const NOISE_SEED: readonly [number, number, number] = [0x67452301 | 0, 0xefcdab89 | 0, 0];
 
@@ -132,6 +133,13 @@ function renderOne(patch: Patch, idx: number, ins: Instrument, carried: Carried,
     state.cloneBuffers.set(src, prev ? prev.bytes
       : new Int8Array(Math.max(0, patch.instruments[src]?.sampleLength ?? 0)));
   }
+
+  // V1.5 `PrepareFormulas`: parse each bytebeat slot's formula once.
+  state.bytebeat = ins.slots.map((s) => {
+    if (s.fn !== 26) return null;
+    const r = tryParseBytebeat(s.formula);
+    return r.ok ? compileBytebeat(r.node) : null;
+  });
 
   const variables = new Int16Array(5);
   const aFns: OpFn[] = [];

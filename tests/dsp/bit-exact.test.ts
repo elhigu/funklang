@@ -36,13 +36,14 @@ if (enabled) {
 /**
  * Why funklang does not (yet) match V1.5 for an instrument, or '' when it must:
  * - vocoder (24) is deliberately unsupported (klang-behavior.md, 2026-05-29);
- * - samplemixer (25) / bytebeat (26) render silent until Phase 3 ports them;
+ * - samplemixer (25) renders silent until it is ported;
  * - an ADPCM-flagged import plays V1.5's decoded ADPCM, funklang the 8-bit
  *   original until Phase 4 ports the decoder.
  */
 function notYetExact(patch: Patch, slots: { fn: number; gain: number }[]): string {
   if (slots.some((s) => s.fn === 24)) return 'vocoder is unsupported';
-  if (slots.some((s) => s.fn === 25 || s.fn === 26)) return 'samplemixer/bytebeat: Phase 3';
+  if (slots.some((s) => s.fn === 25)) return 'samplemixer: not ported yet';
+  if (slots.some((s) => (s.fn === 17 || s.fn === 18) && patch.instruments[s.gain]?.slots.some((x) => x.fn === 25))) return 'clones a samplemixer: not ported yet';
   if (slots.some((s) => s.fn === 20 && usesAdpcm(patch, s.gain))) return 'ADPCM import decode: Phase 4';
   return '';
 }
