@@ -38,6 +38,9 @@ Derived:
 Enforced by [funklang/src/patch/loop-rules.ts](../src/patch/loop-rules.ts),
 covered by [funklang/tests/patch/loop-rules.test.ts](../tests/patch/loop-rules.test.ts).
 
+> **Superseded 2026-11-28** by upstream AmigaKlang V1.5 — the minimum offset of
+> half the sample length is gone; see the 2026-11-28 loop entry below.
+
 ---
 
 ## 2026-05-26 — Clone-source instrument ordering
@@ -118,3 +121,26 @@ Derived:
 
 Enforced by process (PR review). Design:
 [docs/superpowers/specs/2026-11-28-amigaklang-v15-sync-design.md](superpowers/specs/2026-11-28-amigaklang-v15-sync-design.md).
+
+## 2026-11-28 — Loop region rule in AmigaKlang V1.5 (supersedes 2026-05-26 minimum)
+
+Upstream AmigaKlang V1.5 (`Patch.NormalizeLoop`, `LoopOffsetMin/Max/Default`,
+Help: "the loop may cover almost the whole sample (a start of 0 means no
+crossfade)") changed the rule the user stated on 2026-05-26. Following the
+user's "main mirrors upstream" rule:
+
+- `loopOffset` is even, `0 <= loopOffset <= sampleLength - 2` — no half-length
+  minimum any more. An odd offset rounds UP to the next even value.
+- `loopLength = sampleLength - loopOffset` (unchanged).
+- Every instrument is normalised this way **on load** (old V1.00 files with an
+  odd offset such as 4095 become 4096) and on every edit.
+- Placing a loop generator starts the loop at half the sample (even).
+- The loop generator crossfades `min(loopLength, loopOffset)` samples at the end
+  of the loop; offset 0 = no crossfade.
+- The loop generator only acts from the last slot (slot 16); one stored in any
+  other slot on disk is inert and loads as an empty slot.
+
+Enforced by [src/codegen/loop-norm.ts](../src/codegen/loop-norm.ts) (`normalizeLoop`),
+[src/patch/loop-rules.ts](../src/patch/loop-rules.ts), [src/fileio/akp.ts](../src/fileio/akp.ts)
+(normalise + inert misplaced loop_gen on load), [src/patch/model.ts](../src/patch/model.ts)
+(default offset) and [src/dsp/ops/loop_gen.ts](../src/dsp/ops/loop_gen.ts).

@@ -6,8 +6,8 @@
 //   res <<= 3;                       // short <<= int → truncate to int16
 //   return res;
 //
-// Source: exe_creator/synthnodes.h line 11-20.
-// Args (per refrender.c case 16):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 11-20.
+// V1.00 harness args (historical, refrender.c case 16):
 //   val  = (slot.val1 in 1..4) ? variables[slot.val1] : 0   (sign-extended to int)
 //   gain = pick_byte(slot.gain, slot.gainVal, vars)
 //
@@ -23,11 +23,11 @@
 //     promoted to int).
 
 import type { OpFn } from '../types';
-import { pickByte, clampI16, toI16, absI16 } from './_helpers';
+import { pickByte, clampI16, toI16, absI16, inVar } from './_helpers';
 
 export const op_distortion: OpFn = (_state, _slotIdx, vars, slot, _t) => {
   // val arg is int — sign-extend from the v[] short.
-  const v0 = (slot.val1 > 0 && slot.val1 <= 4) ? vars[slot.val1]! : 0;
+  const v0 = inVar(vars, slot.val1);
   const gain = pickByte(slot.gain, slot.gainVal, vars);
 
   // val = clamp(val * gain >> 5)

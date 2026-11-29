@@ -1,15 +1,15 @@
 // DSP engine types. See funklang/docs/dsp-reference.md for the ground-truth
-// semantics this engine reproduces bit-exact against the C refrender.
+// semantics this engine reproduces bit-exact against AmigaKlang V1.5.
 
 import type { Slot } from '../patch/types';
 
 export interface RenderResult {
-  /** Pre-truncation v1 per tick, length = sampleLength + 1 (inclusive loop). */
+  /** v1 per tick (full 16 bit), length = sampleLength. */
   sample: Int16Array;
   /** One Int16Array per slot, same length as sample; the output written by each slot per tick. */
   slotTaps: Int16Array[];
   /**
-   * 8-bit Amiga sample bytes (v1 >> 8, bytes [0,1] zeroed). When the
+   * 8-bit Amiga sample bytes (v1 >> 8). When the
    * instrument has op22 in slot[15] the bytes also reflect the loop-
    * generator crossfade applied to the tail. This is what clone (op 17)
    * and chordgen (op 18) read when this instrument is a source.
@@ -53,11 +53,12 @@ export interface OpState {
   // - reverb internally calls cmb_flt_n with instances 16..23 (shares
   //   `buffern` AND the same cmb_flt_n_i[] index array)
   buffern: Int16Array;
-  // cmb_flt_n local-static index `i[24]` — NOT cleared by clr_buf in C
-  // (process-static), but for per-instrument renders we treat it as
-  // per-OpState to match refrender's per-instrument reset behavior.
+  // dly_cyc delay lines (V1.5 `buffercyc[16, 2048]`), separate from buffern.
+  buffercyc: Int16Array;
+  // Comb / reverb write positions (V1.5 `cfi[144]`) — NOT reset per
+  // instrument; the engine carries them across the whole-patch pass.
   cmb_flt_n_i: Int16Array;
-  // dly_cyc local-static index `i[16]` — separate from cmb_flt_n's i[].
+  // dly_cyc write positions (V1.5 `dci[16]`) — carried like cfi.
   dly_cyc_i: Int16Array;
 
   // adsr needs the enclosing instrument's sampleLength for its sustain-
@@ -70,6 +71,9 @@ export interface OpState {
   // the engine BEFORE the per-tick loop runs, by recursively rendering
   // each referenced source instrument (Option A in the porting plan).
   cloneBuffers: Map<number, Int8Array>;
+
+  // clone (op 17): per-slot 16.16 playback position, reset per instrument.
+  clonepos: Float64Array;
 
   // Imported-sample data, indexed 0..7. Engine copies a reference from
   // the enclosing patch before the per-tick loop so imported_sample (op

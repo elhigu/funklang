@@ -31,15 +31,15 @@ describe('normalizePatch', () => {
 
   it('snaps loopOffset to the valid even range after rounding sampleLength', () => {
     const p = emptyPatch();
-    // SL=1023 → 1022 → min loop offset = floor(1022/4)*2 = 510, max = 1020.
+    // SL=1023 → 1022 → V1.5 range 0..1020; the odd offset 5 rounds UP to 6.
     p.instruments[0]!.sampleLength = 1023;
-    p.instruments[0]!.loopOffset = 5;       // way below min, also odd
+    p.instruments[0]!.loopOffset = 5;
     p.instruments[0]!.loopLength = 1018;
     normalizePatch(p);
     expect(p.instruments[0]!.sampleLength).toBe(1022);
-    expect(p.instruments[0]!.loopOffset).toBe(510);
+    expect(p.instruments[0]!.loopOffset).toBe(6);
     // loopLength is derived from SL − loopOffset.
-    expect(p.instruments[0]!.loopLength).toBe(512);
+    expect(p.instruments[0]!.loopLength).toBe(1016);
   });
 
   it('handles sampleLength = 0 by leaving loopOffset/Length at 0', () => {

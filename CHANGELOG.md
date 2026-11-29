@@ -11,6 +11,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **funklang now mirrors AmigaKlang V1.5** (October 2026) and its generator
+  **Aklang2Asm 1.23**. The audio is bit-exact with the V1.5 renderer and the
+  exported `.asm` / `.bin` is identical to Aklang2Asm 1.23 (header now carries
+  `AK_TMP_LEN`, `AK_VERSION equ 123`, `AK_16BIT`). Existing patches sound as they
+  do in V1.5, which differs from V1.00 for:
+  - **loop generator** — the crossfade is `min(loop length, loop offset)` long and
+    ends at the loop end; loop offsets are normalised on load (odd → even, e.g.
+    4095 → 4096) and may now start anywhere from 0 (0 = no crossfade);
+  - **instruments with two or more reverbs** — each reverb keeps its own state;
+  - **chordgen** voices that run past the end of their source are silent;
+  - **clone transpose** — now a real pitch (−32768 = one octave down, 32767 = one
+    octave up), modulatable from v1–v4;
+  - **noise / delay / comb** state carries from instrument to instrument (the whole
+    patch renders in order), and the envelope decay table has V1.5's corrected
+    values.
+- The sample-length / loop editor follows the V1.5 rule (any even loop offset from
+  0; a new loop generator starts at half the sample).
+- `enva` attack and `envd` decay / sustain are plain numbers (V1.5 ignores a
+  v1–v4 wiring there), so the editor no longer offers v1–v4 for them.
+- A clone of its own instrument reads the samples already rendered (feedback),
+  like V1.5, instead of silence.
+- Importing an `.aki` applies the V1.5 load rules (loop normalised).
+
+### Fixed
+- A loop generator added in the editor is now in the exported `.asm` / `.bin` /
+  `.mod` (and the size readout) straight away, not only after save + reload.
+
 ### Removed
 - **C generator export.** AmigaKlang V1.5 dropped the C generators and the
   gcc-built "Export Amiga Binary"; funklang follows upstream. The EXPORT panel

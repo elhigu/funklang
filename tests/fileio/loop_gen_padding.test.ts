@@ -57,6 +57,7 @@ describe('serializer: pads loop_gen to on-disk slot 15', () => {
     const p = emptyPatch();
     p.instruments[0]!.name = 'D';
     p.instruments[0]!.sampleLength = 256;
+    p.instruments[0]!.loopLength = 256; // already normalised (offset 0), so load → save is stable
     p.instruments[0]!.slots.push({ ...emptySlot(), fn: 6, outVar: 1, gainVal: 64 });
     p.instruments[0]!.slots.push({ ...emptySlot(), fn: 22 });
     const bytes = serializeAkp(p);

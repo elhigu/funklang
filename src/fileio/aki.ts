@@ -11,6 +11,7 @@
 // filename); parseAki sets name = ''.
 
 import { BinReader, BinWriter } from './binio';
+import { diskSlots, applyLoadRules } from './disk-slots';
 import { AKI_MAGIC, N_SLOTS_MAX, emptyInstrument, emptySlot } from '../patch/types';
 import type { Instrument, Slot } from '../patch/types';
 
@@ -88,6 +89,8 @@ export function parseAki(bytes: Uint8Array): Instrument {
   ins.sampleLength = r.i32();
   const slots: Slot[] = [];
   for (let i = 0; i < N_SLOTS_MAX; i++) slots.push(readSlot(r, ins));
+  // Same V1.5 rules as a patch load (LoadInstrument → CheckLoopParams).
+  applyLoadRules(ins, slots);
   let end = slots.length;
   while (end > 0 && isEmptySlot(slots[end - 1]!)) end--;
   ins.slots = slots.slice(0, end);
@@ -98,9 +101,7 @@ export function serializeAki(ins: Instrument): Uint8Array {
   const w = new BinWriter();
   w.i32(AKI_MAGIC);
   w.i32(ins.sampleLength);
-  const padded: Slot[] = ins.slots.slice(0, N_SLOTS_MAX);
-  while (padded.length < N_SLOTS_MAX) padded.push(emptySlot());
-  for (const s of padded) writeSlot(w, s, ins);
+  for (const s of diskSlots(ins)) writeSlot(w, s, ins);
   const out = w.toUint8();
   if (out.length !== AKI_SIZE) {
     throw new Error(`serializeAki produced ${out.length} bytes, expected ${AKI_SIZE}`);

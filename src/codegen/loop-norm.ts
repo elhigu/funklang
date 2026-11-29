@@ -1,9 +1,12 @@
 // funklang/src/codegen/loop-norm.ts
-// Mirrors Form1.cs checkloopparams() (1400-1410): the GUI clamps loop offset to
-// at least floor(sampleLength/2)-1 on load, then length = sampleLength - offset.
+// AmigaKlang V1.5 `Patch.NormalizeLoop` (AmigaKlang.Core/Patch.cs): the loop
+// offset is rounded UP to even and clamped to 0..(sampleLength-2) (even); the
+// loop length is always sampleLength - offset. V1.5 applies it to every
+// instrument on load (PatchFile.LoadPatch → CheckLoopParams) and on every edit.
 export function normalizeLoop(sampleLength: number, loopOffset: number): { off: number; len: number } {
-  const sl = Math.max(0, sampleLength | 0);
-  const half = Math.floor(sl / 2);
-  const off = (loopOffset | 0) < half ? half - 1 : (loopOffset | 0);
+  const sl = sampleLength | 0;
+  const max = Math.max(0, sl - 2) & ~1;
+  const rounded = (Math.max(0, loopOffset | 0) + 1) & ~1;
+  const off = Math.min(Math.max(rounded, 0), max);
   return { off, len: sl - off };
 }

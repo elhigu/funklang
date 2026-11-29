@@ -4,8 +4,8 @@
 //   if (buf > 32767) buf = 32767;
 //   return vol(buf, gain);
 //
-// Source: exe_creator/synthnodes.h line 84-90.
-// Args (per refrender.c case 7):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 84-90.
+// V1.00 harness args (historical, refrender.c case 7):
 //   sample  = smp (tick index)
 //   attack  = (BYTE)pick_short(slot.val1, slot.val1Value, vars)
 //   sustain = literal 0  (Form1 always passes 0 for enva — ignored anyway)
@@ -30,7 +30,9 @@ import { decayTable } from './_decay_table';
 
 export const op_enva: OpFn = (_state, _slotIdx, vars, slot, t) => {
   // attack is BYTE — pick_short → truncate to int8.
-  const raw = (slot.val1 > 0 && slot.val1 <= 4) ? vars[slot.val1]! : slot.val1Value;
+  // V1.5 (Renderer case 7): attack is always the literal `(byte)val1Value`;
+  // a variable selector on val1 is ignored.
+  const raw = slot.val1Value;
   // (BYTE)pick_short: truncate to int8, sign-extend back. Form1 keeps
   // attack in 0..127 in practice. Clamp to 0..127 defensively (mirrors what
   // a sane patch yields; negative BYTE values would be C UB anyway).

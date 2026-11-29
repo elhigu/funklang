@@ -39,6 +39,7 @@ export class PatchModel {
     const slot = instr.slots[slotIdx];
     if (!slot) throw new RangeError(`slot index out of range: ${slotIdx}`);
     slot[key] = value;
+    if (key === 'fn' && value === 22) this.defaultLoop(instr);
     // Changing `fn` is structural — the slot's whole param schema changes,
     // so the UI needs to rebuild the row (new knobs, new labels) rather
     // than just refresh the existing waveform tap.
@@ -63,7 +64,16 @@ export class PatchModel {
     }
     const clamped = Math.max(0, Math.min(at, instr.slots.length));
     instr.slots.splice(clamped, 0, slot);
+    if (slot.fn === 22) this.defaultLoop(instr);
     this.events.emit({ instrIdx, kind: 'structure' });
+  }
+
+  /** V1.5 `ClearFunction` / `LoopOffsetDefault`: a newly placed loop generator
+   *  starts the loop at half the sample (even), the loop runs to the end. */
+  private defaultLoop(instr: Patch['instruments'][number]): void {
+    const off = Math.max(0, instr.sampleLength >> 1) & ~1;
+    instr.loopOffset = off;
+    instr.loopLength = Math.max(0, instr.sampleLength - off);
   }
 
   removeSlot(instrIdx: number, at: number): void {

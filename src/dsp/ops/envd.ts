@@ -5,8 +5,8 @@
 //   if (buf <= sustain16) buf = sustain16;
 //   return vol(buf, gain);
 //
-// Source: exe_creator/synthnodes.h line 92-98.
-// Args (per refrender.c case 8):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 92-98.
+// V1.00 harness args (historical, refrender.c case 8):
 //   sample  = smp
 //   decay   = (BYTE)pick_short(slot.val1, slot.val1Value, vars)
 //   sustain = (BYTE)pick_short(slot.val2, slot.val2Value, vars)
@@ -25,12 +25,14 @@ import { pickByte, vol, toI16 } from './_helpers';
 import { decayTable } from './_decay_table';
 
 export const op_envd: OpFn = (_state, _slotIdx, vars, slot, t) => {
-  const rawDecay = (slot.val1 > 0 && slot.val1 <= 4) ? vars[slot.val1]! : slot.val1Value;
+  // V1.5 (Renderer case 8): decay and sustain are always the literals
+  // `(byte)val1Value` / `(byte)val2Value`; variable selectors are ignored.
+  const rawDecay = slot.val1Value;
   const decay = (toI16(rawDecay) << 24) >> 24;        // BYTE
   const idx = decay < 0 ? 0 : (decay > 127 ? 127 : decay);
   const tCoef = decayTable[idx]!;
 
-  const rawSustain = (slot.val2 > 0 && slot.val2 <= 4) ? vars[slot.val2]! : slot.val2Value;
+  const rawSustain = slot.val2Value;
   const sustain = (toI16(rawSustain) << 24) >> 24;    // BYTE
   // sustain16 = sustain << 8, truncated to short.
   const sustain16 = toI16(sustain << 8);

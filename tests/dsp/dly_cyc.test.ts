@@ -4,9 +4,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makePatch, runBoth, fp } from './_dsp_helpers';
+import { makePatch, runBoth, fp, oracleReady } from './_dsp_helpers';
 
-describe('op dly_cyc (code 11)', () => {
+describe.skipIf(!oracleReady())('op dly_cyc (code 11)', () => {
   it.each([
     { name: 'short delay=64   gain=127',
       freqVal: 1024, sawGain: 127, delay: 64,   dlyGain: 127 },
@@ -18,7 +18,7 @@ describe('op dly_cyc (code 11)', () => {
       freqVal: 1024, sawGain: 127, delay: 4096, dlyGain: 127 },
     { name: 'degenerate delay=1 (no real delay)',
       freqVal: 512,  sawGain: 127, delay: 1,    dlyGain: 200 },
-  ])('matches refrender for $name', ({ freqVal, sawGain, delay, dlyGain }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ freqVal, sawGain, delay, dlyGain }) => {
     const saw = { ...emptySlot(), outVar: 2, fn: 2, freqVal, gainVal: sawGain };
     // freq carries delay; val1 references v2 (saw output).
     const dly = { ...emptySlot(), outVar: 1, fn: 11,

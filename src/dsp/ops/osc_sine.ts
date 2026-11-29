@@ -6,8 +6,8 @@
 //   res <<= 3;
 //   return vol(res, gain);
 //
-// Source: exe_creator/synthnodes.h line 61-70.
-// Args (per refrender.c case 4):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 61-70.
+// V1.00 harness args (historical, refrender.c case 4):
 //   instance = slot index j
 //   freq     = pick_short(slot.freq, slot.freqVal, vars)
 //   gain     = pick_byte (slot.gain, slot.gainVal, vars)

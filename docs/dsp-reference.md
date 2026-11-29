@@ -6,6 +6,42 @@ the `arrayfunctiontext` table and the `TextBoxTranslateInst` dispatch
 switch) introduces extra glue (e.g. clone / imported-sample ops are
 inline expressions rather than function calls), we paraphrase it here.
 
+## 0. Authority: AmigaKlang V1.5 (read this first)
+
+Since 2026-11-28 the audio ground truth is the **AmigaKlang V1.5** renderer
+(`AmigaKlang.Core` — `Renderer.RenderAll` / `generate` / `loopgen`, `Dsp.cs`),
+checked bit-exact by `tests/dsp/` through `tools/refrender-v15` (the real
+`AmigaKlang.Core.dll`). Sections 1–10 below describe the older V1.00 C core
+(`synthnodes.h` / `main-binary.c`) and are kept as **historical** reference; where
+they disagree with this section, this section wins.
+
+**Render driver (V1.5).** The whole patch renders in instrument order 0..30:
+- noise LFSR (`0x67452301`, `0xEFCDAB89`, `0`) seeded once per pass, carried
+  across instruments;
+- per instrument `Dsp.Reset()` clears oscillator / S&H / SVF / one-pole / ADSR /
+  delay-line (`buffercyc[16]`, `buffern[144]`) / clone state and `variable[0..4]`;
+  the delay / comb **write positions** `dci[16]` / `cfi[144]` are NOT reset;
+- every slot with a function runs, including output variable 0 (it writes the
+  scratch `variable[0]`, which an input selector of 0 reads);
+- `smp < samplelength` (exclusive); each tick stores `(byte)(variable[1] >> 8)`;
+  no zeroing of bytes 0/1;
+- loop generator after the instrument iff slot 16 (index 15) holds fn 22;
+- clone / chordgen read instruments rendered earlier in the pass; a clone of the
+  instrument itself reads the samples already written this pass (feedback); a later
+  source reads zeros.
+
+**Op deltas vs the V1.00 sections below.**
+- `decayTable` corrected (last entries `…20,20,19,19,19,18,18,18,17,17,17,17,16,16,16,16`).
+- `enva` / `envd`: attack / decay / sustain are always the literal byte values.
+- `onepole_flt`: cutoff is an unsigned byte; mode 1 returns `clamp(val - pole)`.
+- `reverb`: comb bank `16 + slot*8` (independent state per reverb).
+- `chordgen`: unsigned params, `int` sample index, a voice at/after the source
+  length reads 0.
+- `clone`: 16.16 position per slot, `step = 65536 + (t<0 ? t : 2t)`;
+  `gainVal` 0 = forward, 1 = reverse (`len - pos - offs`), else keep previous.
+- `loop_gen`: `fd = min(loopLength, loopOffset)`, last `fd` bytes of the loop:
+  `b = (a*fall + b*rise)*2 >> 16`; loops normalised on load (`NormalizeLoop`).
+
 ## 1. Type aliases (Amiga `gcc8_c_support.h`)
 
 ```c

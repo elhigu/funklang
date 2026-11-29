@@ -1,36 +1,51 @@
+// Bit-exact against the REAL AmigaKlang V1.5 renderer (AmigaKlang.Core.dll via
+// tools/refrender-v15). For every fixture patch the whole patch is rendered once
+// by the oracle (Renderer.RenderAll) and once by funklang (renderPatch); every
+// non-empty instrument's 8-bit sample must match byte for byte.
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { parseAkp } from '../../src/fileio/akp';
-import { renderInstrument } from '../../src/dsp/engine';
-import { refrender, hasRefrender } from '../_helpers/refrender';
-import { corpusDir, loctroFixture, hasCorpus, hasLoctro } from '../../tools/external-paths';
+import { renderPatch } from '../../src/dsp/engine';
+import { refRenderV15, hasRefrenderV15 } from '../_helpers/refrender-v15';
+import { corpusDir, loctroFixture, hasCorpus, hasLoctro, v15VerificationDir } from '../../tools/external-paths';
 
 const sha = (b: ArrayBufferView) =>
   createHash('sha256').update(Buffer.from(b.buffer, b.byteOffset, b.byteLength)).digest('hex');
 
-// Needs both the external patch corpus and the built C reference renderer.
-const enabled = hasRefrender() && hasCorpus();
+const enabled = hasRefrenderV15() && hasCorpus();
+
+const akpIn = (dir: string): string[] =>
+  existsSync(dir)
+    ? readdirSync(dir).filter((f) => f.endsWith('.akp')).sort().map((f) => join(dir, f))
+      .filter((f) => statSync(f).size > 0) // the corpus holds one empty (d41d…) file
+    : [];
 
 const fixtures: string[] = [];
 if (enabled) {
-  const patchDir = corpusDir();
-  for (const f of readdirSync(patchDir)) if (f.endsWith('.akp')) fixtures.push(join(patchDir, f));
+  fixtures.push(...akpIn(corpusDir()));
   if (hasLoctro()) fixtures.push(loctroFixture());
+  fixtures.push(...akpIn(join(import.meta.dirname, '..', '..', 'groundtruth', 'corpus', 'real')));
+  fixtures.push(...akpIn(v15VerificationDir()));
 }
 
-describe.skipIf(!enabled)('bit-exact: every patch × every non-empty instrument matches C', () => {
+/** Vocoder (24) is deliberately unsupported in funklang (klang-behavior.md,
+ *  2026-05-29) — V1.5 renders it, funklang renders silence. */
+const usesVocoder = (slots: { fn: number }[]): boolean => slots.some((s) => s.fn === 24);
+
+describe.skipIf(!enabled)('bit-exact: every patch × every instrument matches AmigaKlang V1.5', () => {
   for (const path of fixtures) {
     const name = path.split('/').pop()!;
     const patch = parseAkp(new Uint8Array(readFileSync(path)));
     for (let i = 0; i < patch.instruments.length; i++) {
       const ins = patch.instruments[i]!;
-      if (ins.slots.length === 0 || ins.sampleLength === 0) continue;
-      it(`${name} · instr ${i} (${ins.name || '<unnamed>'})`, () => {
-        const js = renderInstrument(patch, i).sample;
-        const c = refrender(path, i);
-        expect({ len: js.length, sha: sha(js) }).toEqual({ len: c.length, sha: sha(c) });
+      if (ins.sampleLength <= 0) continue;
+      const vocoderDep = usesVocoder(ins.slots);
+      it.skipIf(vocoderDep)(`${name} · instr ${i} (${ins.name || '<unnamed>'})`, () => {
+        const ref = refRenderV15(path)[i]!;
+        const mine = renderPatch(patch)[i]?.bytes ?? new Int8Array(0);
+        expect({ len: mine.length, sha: sha(mine) }).toEqual({ len: ref.length, sha: sha(ref) });
       });
     }
   }

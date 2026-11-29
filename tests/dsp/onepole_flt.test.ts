@@ -4,16 +4,16 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makePatch, runBoth, fp } from './_dsp_helpers';
+import { makePatch, runBoth, fp, oracleReady } from './_dsp_helpers';
 
-describe('op onepole_flt (code 21)', () => {
+describe.skipIf(!oracleReady())('op onepole_flt (code 21)', () => {
   it.each([
     { name: 'lpf cutoff=64  mode=0',  freqVal: 1024, sawGain: 127, cutoff: 64,  mode: 0 },
     { name: 'lpf cutoff=8   mode=0',  freqVal: 2048, sawGain: 200, cutoff: 8,   mode: 0 },
     { name: 'lpf cutoff=127 mode=0',  freqVal: 512,  sawGain: 127, cutoff: 127, mode: 0 },
     { name: 'hpf residual cutoff=32 mode=1', freqVal: 4096, sawGain: 127, cutoff: 32,  mode: 1 },
     { name: 'lpf negative cutoff -8 mode=0', freqVal: 1024, sawGain: 100, cutoff: -8,  mode: 0 },
-  ])('matches refrender for $name', ({ freqVal, sawGain, cutoff, mode }) => {
+  ])('matches AmigaKlang V1.5 for $name', ({ freqVal, sawGain, cutoff, mode }) => {
     const saw = { ...emptySlot(), outVar: 2, fn: 2, freqVal, gainVal: sawGain };
     // freq carries cutoff (pick_short → BYTE). gain is the RAW mode byte.
     const flt = { ...emptySlot(), outVar: 1, fn: 21,

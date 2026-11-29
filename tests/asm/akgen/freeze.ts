@@ -1,46 +1,37 @@
-// CLI: nix-shell -p mono --run 'npx tsx tests/asm/akgen/freeze.ts'
-// Captures the ORACLE .bin bytes for the CI fixtures into fixtures/*.json
-// (base64). Run once with mono; the committed vitest then verifies
-// emitAkGenerate->assembleM68k === these frozen bytes WITHOUT mono.
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+// CLI: PATH=<mono>/bin:$PATH npx tsx tests/asm/akgen/freeze.ts [--force]
+// Captures the ORACLE (aklang2asm 1.23 under mono, then vasm) output for every
+// case in cases.ts into fixtures/*.json: the asm TEXT (CRLF → LF) and the .bin
+// bytes (base64). The committed vitest then verifies emitAkGenerate against
+// both WITHOUT mono. Without --force it refuses to freeze a case funklang's
+// emitter does not already match.
+import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { fixture } from './check';
-import { parseAkp } from '../../../src/fileio/akp';
+import { AKGEN_CASES } from './cases';
 import { asmBinFromPatch } from '../../../groundtruth/harness/asm-bin';
 import { emitAkGenerate } from '../../../src/asm/akgen';
 import { assembleM68k } from '../../../src/asm/vasm';
-import type { Patch } from '../../../src/patch/types';
 
 const DIR = join(import.meta.dirname, 'fixtures');
-const REAL = join(import.meta.dirname, '..', '..', '..', 'groundtruth', 'corpus', 'real');
-
-function realPatch(file: string): Patch {
-  return parseAkp(new Uint8Array(readFileSync(join(REAL, file))));
-}
-
-// name -> patch. These are the CI fixtures: empty framework, one oscillator,
-// one filter, one whole real patch.
-const FIXTURES: Record<string, Patch> = {
-  empty: fixture('empty'),
-  osc_saw: fixture('osc_saw'),
-  sv_flt_n: fixture('sv_flt_n'),
-  real_ext_patch: realPatch('ext_patch.akp'),
-};
+const force = process.argv.includes('--force');
 
 async function main() {
+  rmSync(DIR, { recursive: true, force: true });
   mkdirSync(DIR, { recursive: true });
-  for (const [name, patch] of Object.entries(FIXTURES)) {
-    const oracle = await asmBinFromPatch(patch);
+  for (const { name, patch } of AKGEN_CASES) {
+    const p = patch();
+    const oracle = await asmBinFromPatch(p);
     if (!oracle.ok) throw new Error(`oracle rejected ${name}: ${oracle.error}`);
-    // sanity: our emitter must already match before we freeze.
-    const mine = await assembleM68k(emitAkGenerate(patch), { format: 'bin' });
-    if (!mine.ok) throw new Error(`mine failed to assemble ${name}: ${mine.error}`);
-    const ob = oracle.bytes!, mb = mine.bytes!;
-    if (ob.length !== mb.length || ob.some((v, i) => v !== mb[i]))
-      throw new Error(`mine != oracle for ${name} (refusing to freeze a mismatch)`);
-    const b64 = Buffer.from(ob).toString('base64');
-    writeFileSync(join(DIR, `${name}.json`), JSON.stringify({ name, length: ob.length, base64: b64 }, null, 0) + '\n');
-    console.log(`froze ${name}: ${ob.length} bytes`);
+    const asm = oracle.asm!.replace(/\r\n/g, '\n');
+    if (!force) {
+      const mine = await assembleM68k(emitAkGenerate(p), { format: 'bin' });
+      const ob = oracle.bytes!, mb = mine.bytes ?? new Uint8Array(0);
+      if (!mine.ok || ob.length !== mb.length || ob.some((v, i) => v !== mb[i]) || emitAkGenerate(p).replace(/\r\n/g, '\n') !== asm)
+        throw new Error(`mine != oracle for ${name} (refusing to freeze a mismatch; --force to override)`);
+    }
+    const ob = oracle.bytes!;
+    writeFileSync(join(DIR, `${name}.json`),
+      JSON.stringify({ name, length: ob.length, base64: Buffer.from(ob).toString('base64'), asm }, null, 0) + '\n');
+    console.log(`froze ${name}: ${ob.length} bytes, ${asm.split('\n').length} asm lines`);
   }
 }
 main();

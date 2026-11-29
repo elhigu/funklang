@@ -1,8 +1,8 @@
 // Op 14 — ctrl(short val) → BYTE
 //   return (val >> 9) + 64;
 //
-// Source: exe_creator/synthnodes.h line 131-133.
-// Args (per refrender.c case 14):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 131-133.
+// V1.00 harness args (historical, refrender.c case 14):
 //   val = (slot.val1 in 1..4) ? variables[slot.val1] : 0
 //   refrender then does: out = (short)(int8_t)ctrl(val);
 //   i.e. truncate the BYTE result to int8 and sign-extend back to short.
@@ -16,10 +16,10 @@
 //     [-128, 127]; ours is always [0, 127] so identical.
 
 import type { OpFn } from '../types';
-import { toI16 } from './_helpers';
+import { toI16, inVar } from './_helpers';
 
 export const op_ctrl: OpFn = (_state, _slotIdx, vars, slot, _t) => {
-  const val = (slot.val1 > 0 && slot.val1 <= 4) ? vars[slot.val1]! : 0;
+  const val = inVar(vars, slot.val1);
   const byteVal = (val >> 9) + 64;
   // Truncate to int8, then sign-extend to short.
   const i8 = (byteVal << 24) >> 24;

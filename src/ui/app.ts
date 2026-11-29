@@ -4,7 +4,7 @@ import { emptyPatch, emptyInstrument, N_SLOTS_EDITABLE } from '../patch/types';
 import type { Slot } from '../patch/types';
 import { parseAkp, serializeAkp } from '../fileio/akp';
 import { parseAki, serializeAki } from '../fileio/aki';
-import { renderInstrument, CyclicCloneError } from '../dsp/engine';
+import { renderInstrument, createRenderCache } from '../dsp/engine';
 import { isPostRenderOp, opByCode } from '../schema/op-metadata';
 import type { RenderResult } from '../dsp/types';
 import { Player } from '../audio/player';
@@ -225,7 +225,11 @@ export function bootApp(root: HTMLElement): void {
   // user switched to a different instrument (which should start at top).
   let gridHostInstrIdx: number | null = null;
   let lastRender: RenderResult | null = null;
-  let cycleError: CyclicCloneError | null = null;
+  // V1.5 renders the whole patch in order; the cache keeps re-renders to the
+  // instruments an edit actually affects (keys are content-based, so it stays
+  // valid across patch loads).
+  const renderCache = createRenderCache();
+  const render = (idx: number): RenderResult => renderInstrument(model.patch, idx, renderCache);
 
   const rebuildCloneGraph = (): void => {
     cloneGraph = buildCloneGraph(model.patch);
@@ -269,7 +273,7 @@ export function bootApp(root: HTMLElement): void {
       wave: (p) => {
         const ins = model.patch.instruments[instrIdx];
         if (!ins) return new Int16Array(0);
-        return slotDisplayTap(ins, renderInstrument(model.patch, instrIdx), p.slotIdx);
+        return slotDisplayTap(ins, render(instrIdx), p.slotIdx);
       },
       // Swiping to a param in another slot moves the editor's selected phase
       // so the grid behind the modal (and the footer label) follow along.
@@ -641,17 +645,7 @@ export function bootApp(root: HTMLElement): void {
   const runRender = (): void => {
     const ins = model.patch.instruments[state.activeIdx];
     if (!ins) return;
-    try {
-      lastRender = renderInstrument(model.patch, state.activeIdx);
-      cycleError = null;
-    } catch (err) {
-      if (err instanceof CyclicCloneError) {
-        cycleError = err;
-        lastRender = null;
-      } else {
-        throw err;
-      }
-    }
+    lastRender = render(state.activeIdx);
     if (gridHostEl && lastRender) {
       updateSlotWaves(gridHostEl, displayTapsFor(ins, lastRender));
       // Also refresh canvases inside any expanded clone-blocks (they show
@@ -664,17 +658,10 @@ export function bootApp(root: HTMLElement): void {
       for (const { instrIdx: srcIdx, host } of expanded) {
         let taps = renderedBySrc.get(srcIdx);
         if (!taps) {
-          try {
-            const srcRender = renderInstrument(model.patch, srcIdx);
-            const srcIns = model.patch.instruments[srcIdx]!;
-            taps = displayTapsFor(srcIns, srcRender);
-            renderedBySrc.set(srcIdx, taps);
-          } catch (err) {
-            // Cyclic clone in the recursive render — skip and leave the
-            // canvases blank rather than crashing the whole pass.
-            if (!(err instanceof CyclicCloneError)) throw err;
-            continue;
-          }
+          const srcIns = model.patch.instruments[srcIdx];
+          if (!srcIns) continue;
+          taps = displayTapsFor(srcIns, render(srcIdx));
+          renderedBySrc.set(srcIdx, taps);
         }
         updateSlotWaves(host, taps);
       }
@@ -691,22 +678,10 @@ export function bootApp(root: HTMLElement): void {
         loopOffset: ins.loopOffset,
         loopLength: ins.loopLength,
         showLoop,
-        // Renderer emits sampleLength + 1 ticks; report the authoritative
-        // (always even) sampleLength so the meta line never shows odd.
+        // Report the authoritative (always even) sampleLength.
         instrumentLength: ins.sampleLength,
       });
     }
-    if (cycleError) {
-      annotateCycle(cycleError);
-    }
-  };
-
-  const annotateCycle = (err: CyclicCloneError): void => {
-    if (!gridHostEl) return;
-    const banner = document.createElement('div');
-    banner.className = 'cycle-chip';
-    banner.textContent = `cyclic clone chain: ${err.chain.join(' → ')}`;
-    gridHostEl.prepend(banner);
   };
 
   // Audition always plays on every change — there is no mute/autoplay toggle.
@@ -714,22 +689,18 @@ export function bootApp(root: HTMLElement): void {
     // When state.outputTarget.instrIdx differs from state.activeIdx (e.g. user clicked
     // 🔊 inside an expanded clone block), render THAT instrument so we
     // can pull its sample / slotTap rather than the active one's.
-    let render: typeof lastRender = lastRender;
+    let targetRender: typeof lastRender = lastRender;
     let renderIns = model.patch.instruments[state.activeIdx];
     if (state.outputTarget.instrIdx !== state.activeIdx) {
-      try {
-        render = renderInstrument(model.patch, state.outputTarget.instrIdx);
-        renderIns = model.patch.instruments[state.outputTarget.instrIdx];
-      } catch {
-        // Cyclic clone, etc. — just bail; nothing to play.
-        return;
-      }
+      renderIns = model.patch.instruments[state.outputTarget.instrIdx];
+      if (!renderIns) return;
+      targetRender = render(state.outputTarget.instrIdx);
     }
-    if (!render || !renderIns) return;
+    if (!targetRender || !renderIns) return;
 
     // audibleForTarget picks the right buffer: final output for slotIdx
     // null or a loop_gen slot, the slot's one-shot tap otherwise.
-    const sample = audibleForTarget(renderIns, render, state.outputTarget.slotIdx);
+    const sample = audibleForTarget(renderIns, targetRender, state.outputTarget.slotIdx);
     if (!sample || sample.length === 0) return;
     player.play(sample, noteRateHz(state.previewNote));
   };

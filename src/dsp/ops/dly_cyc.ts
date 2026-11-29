@@ -5,8 +5,8 @@
 //   if (++i[instance] >= delay) i[instance] = 0;
 //   return buffern[instance][i[instance]];
 //
-// Source: exe_creator/synthnodes.h line 108-113.
-// Args (per refrender.c case 11):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 108-113.
+// V1.00 harness args (historical, refrender.c case 11):
 //   instance = j
 //   val      = (slot.val1 in 1..4) ? variables[slot.val1] : 0
 //   delay    = pick_short(slot.freq, slot.freqVal, vars)
@@ -24,10 +24,10 @@
 //     slot 0).
 
 import type { OpFn } from '../types';
-import { pickShort, pickByte, vol, toI16 } from './_helpers';
+import { pickShort, pickByte, vol, toI16, inVar } from './_helpers';
 
 export const op_dly_cyc: OpFn = (state, slotIdx, vars, slot, _t) => {
-  const val = (slot.val1 > 0 && slot.val1 <= 4) ? vars[slot.val1]! : 0;
+  const val = inVar(vars, slot.val1);
   let delay = pickShort(slot.freq, slot.freqVal, vars);
   if (delay > 2047) delay = 2047;
   const gain = pickByte(slot.gain, slot.gainVal, vars);
@@ -37,7 +37,7 @@ export const op_dly_cyc: OpFn = (state, slotIdx, vars, slot, _t) => {
   const idx = state.dly_cyc_i[inst]!;
 
   // buffern[inst][i] = vol(val, gain)  (truncated to short on store)
-  state.buffern[rowBase + idx] = toI16(vol(val, gain));
+  state.buffercyc[rowBase + idx] = toI16(vol(val, gain));
 
   // if (++i >= delay) i = 0
   let next = toI16(idx + 1);
@@ -45,5 +45,5 @@ export const op_dly_cyc: OpFn = (state, slotIdx, vars, slot, _t) => {
   state.dly_cyc_i[inst] = next;
 
   // return buffern[inst][i]  — READ AFTER the index advanced
-  return state.buffern[rowBase + next]!;
+  return state.buffercyc[rowBase + next]!;
 };

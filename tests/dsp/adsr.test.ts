@@ -13,9 +13,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
-import { makePatch, runBoth, fp } from './_dsp_helpers';
+import { makePatch, runBoth, fp, oracleReady } from './_dsp_helpers';
 
-describe('op adsr (code 23)', () => {
+describe.skipIf(!oracleReady())('op adsr (code 23)', () => {
   it.each([
     // sampleLength is large enough that all four phases fit.
     // attackTicks  = val2Value * 256 + 1
@@ -67,7 +67,7 @@ describe('op adsr (code 23)', () => {
       gainVal:  180,
       sampleLength: 8000,
     },
-  ])('matches refrender for $name', (cfg) => {
+  ])('matches AmigaKlang V1.5 for $name', (cfg) => {
     const env = {
       ...emptySlot(),
       outVar: 1, fn: 23,

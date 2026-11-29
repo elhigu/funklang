@@ -6,8 +6,9 @@
 // patterns are silent — the samples just appear in the tracker's sample list,
 // ready to play. Empty / un-renderable instruments leave an empty slot.
 import type { Patch } from '../patch/types';
-import { renderInstrument } from '../dsp/engine';
+import { renderPatch } from '../dsp/engine';
 import { normalizeLoop } from './loop-norm';
+import { diskSlots } from '../fileio/disk-slots';
 
 const HEADER = 1084;     // 31-sample ProTracker header
 const PATTERN = 1024;    // one empty (silent) 4-channel pattern
@@ -15,19 +16,15 @@ const PATTERN = 1024;    // one empty (silent) 4-channel pattern
 /** Build a 31-sample ProTracker `.mod` with each instrument's rendered 8-bit
  *  sample baked into its sample slot. */
 export function emitMod(patch: Patch): Uint8Array {
-  // Render each instrument's 8-bit Amiga sample (RenderResult.bytes is v1>>8,
-  // bytes [0,1] zeroed; length is sampleLength+1 for the inclusive loop point,
-  // so take the leading `sampleLength` bytes for the .mod body).
+  // Render the whole patch once (V1.5 renders in instrument order); each
+  // RenderResult.bytes is the instrument's 8-bit Amiga sample (v1 >> 8).
+  const rendered = renderPatch(patch);
   const samples: (Int8Array | null)[] = [];
   for (let i = 0; i < 31; i++) {
     const ins = patch.instruments[i];
     const len = ins ? Math.max(0, ins.sampleLength | 0) : 0;
-    if (!ins || len < 2) { samples.push(null); continue; }
-    try {
-      samples.push(renderInstrument(patch, i).bytes.subarray(0, len));
-    } catch {
-      samples.push(null);   // cyclic clone / un-renderable → empty slot
-    }
+    const r = rendered[i];
+    samples.push(!ins || len < 2 || !r ? null : r.bytes.subarray(0, len));
   }
 
   const dataLen = samples.reduce((n, s) => n + (s ? s.length : 0), 0);
@@ -54,7 +51,7 @@ export function emitMod(patch: Patch): Uint8Array {
     beWords(base + 22, s.length);         // length (words)
     mod[base + 24] = 0;                    // finetune
     mod[base + 25] = 64;                   // volume (max)
-    if (ins && ins.slots[15]?.fn === 22) { // loop_gen in the last slot → looped
+    if (ins && diskSlots(ins)[15]?.fn === 22) { // loop_gen (always slot 16 on disk) → looped
       const { off, len } = normalizeLoop(ins.sampleLength, ins.loopOffset);
       beWords(base + 26, off);
       beWords(base + 28, len);

@@ -4,8 +4,8 @@
 // vasm-WASM assembly, and optionally Shrinkler crunching — run in a Web Worker so
 // the UI thread never blocks; results are memoised by the generated asm (the
 // deterministic input) and identical in-flight requests are de-duplicated.
-// Patches the asm generator can't handle — e.g. variable `enva`, which the
-// original Aklang2Asm also rejects — resolve to `{ ok:false }`; callers show
+// Patches the asm generator can't handle — e.g. a required input left unwired,
+// which the original Aklang2Asm also rejects — resolve to `{ ok:false }`; callers show
 // "size unavailable" rather than a guess.
 //
 // In environments without Web Workers (vitest/node) it transparently falls back

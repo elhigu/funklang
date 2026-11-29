@@ -17,7 +17,8 @@ for the module map before making changes.
    heading in `CHANGELOG.md`. Do not bypass the check.
 
 2. **The byte-exactness is sacred.** `src/asm/akgen/` reproduces the author's
-   `Aklang2Asm` output byte-for-byte, and `src/dsp/` reproduces the audio
+   `Aklang2Asm` **1.23** output byte-for-byte (asm text + bytes), and `src/dsp/`
+   reproduces the **AmigaKlang V1.5** renderer's audio
    sample-for-sample. Both are guarded by tests (`tests/asm/akgen/`,
    `tests/dsp/bit-exact.test.ts`). Never "fix" generated output to look nicer if it
    breaks those fixtures — the goal is matching the original, warts included.
@@ -47,7 +48,8 @@ for the module map before making changes.
 | `npm run typecheck` | `tsc --noEmit` (strict, `exactOptionalPropertyTypes`) |
 | `npm run build` | Production build (bundles vasm-WASM + size worker) |
 | `./deploy.sh "msg"` | Build + publish to funklang.mkael.net (enforces rule 1) |
-| `npm run asm:bin` | Oracle: patch → asm via real `Aklang2Asm` (needs `mono`) |
+| `npm run asm:bin` | Oracle: patch → asm via real `Aklang2Asm` 1.23 (needs `mono`) |
+| `npm run oracle:build` | Build the V1.5 audio/script/save oracle (`tools/refrender-v15`, needs a .NET 8 SDK + the V1.5 `AmigaKlang.Core.dll`) |
 
 ## Conventions
 

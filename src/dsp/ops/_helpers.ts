@@ -52,5 +52,14 @@ export function pickByte(ref: number, literal: number, vars: Int16Array): number
   return literal & 0xff;
 }
 
+/**
+ * Read an op's input VARIABLE the V1.5 way (`variable[arrayval1]`): there is no
+ * literal fallback — ref 0 reads the scratch variable[0] (written by slots whose
+ * output variable is 0).
+ */
+export function inVar(vars: Int16Array, ref: number): number {
+  return ref >= 0 && ref <= 4 ? vars[ref]! : 0;
+}
+
 /** Convenience re-export of the Slot type for op files. */
 export type { Slot };

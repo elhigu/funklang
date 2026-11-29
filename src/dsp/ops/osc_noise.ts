@@ -4,8 +4,8 @@
 //   short buf = g_x3;
 //   return vol(buf, gain);
 //
-// Source: exe_creator/synthnodes.h line 78-82.
-// Args (per refrender.c case 6):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 78-82.
+// V1.00 harness args (historical, refrender.c case 6):
 //   sample (unused inside the op body — just signature)
 //   gain   = pick_byte(slot.gain, slot.gainVal, vars)
 //

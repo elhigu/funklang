@@ -18,6 +18,9 @@ deploy/
 # groundtruth compile-harness scratch + locally-built refrender binary
 groundtruth/.scratch/
 tools/refrender/refrender
+tools/refrender-v15/out/
+tools/refrender-v15/bin/
+tools/refrender-v15/obj/
 
 # test output
 test-results/

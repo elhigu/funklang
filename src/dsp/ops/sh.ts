@@ -7,8 +7,8 @@
 //   }
 //   return buffer_sh[instance];
 //
-// Source: exe_creator/synthnodes.h line 42-52.
-// Args (per refrender.c case 19):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 42-52.
+// V1.00 harness args (historical, refrender.c case 19):
 //   instance = slot index j
 //   val1     = (slot.val1 in 1..4) ? variables[slot.val1] : 0
 //   step     = pick_byte(slot.gain, slot.gainVal, vars)
@@ -23,10 +23,10 @@
 //     manual arithmetic; we explicitly toI16().
 
 import type { OpFn } from '../types';
-import { pickByte, toI16 } from './_helpers';
+import { pickByte, toI16, inVar } from './_helpers';
 
 export const op_sh: OpFn = (state, slotIdx, vars, slot, _t) => {
-  const val1 = (slot.val1 > 0 && slot.val1 <= 4) ? vars[slot.val1]! : 0;
+  const val1 = inVar(vars, slot.val1);
   const step = pickByte(slot.gain, slot.gainVal, vars);
 
   const step2 = toI16(Math.imul(step, step) >> 2);

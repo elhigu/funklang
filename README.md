@@ -11,9 +11,9 @@ Amiga demos and intros. funklang is a from-scratch, fully client-side
 reimplementation of its editor and code generator: everything (audio preview, m68k
 assembly, the final `.bin`) runs in the browser, no server and no toolchain.
 
-It is faithful where it counts: the audio engine matches the original
-**sample-for-sample**, and the exported `.bin` matches the original generator
-**byte-for-byte**.
+It is faithful where it counts: the audio engine matches the current AmigaKlang
+(V1.5) **sample-for-sample**, and the exported `.bin` matches its generator
+(`Aklang2Asm` 1.23) **byte-for-byte**.
 
 ## What it does
 
@@ -39,7 +39,7 @@ demo with `incbin` and call it. Set these registers and `jsr` to offset 0:
 | Reg | Meaning |
 |-----|---------|
 | `a0` | sample buffer start (output) |
-| `a1` | 36864-byte temporary work buffer (freeable after rendering) |
+| `a1` | temporary work buffer of `AK_TMP_LEN` bytes (the `equ` at the top of the `.asm`; freeable after rendering) |
 | `a2` | external samples address (used when the patch has imported samples) |
 | `a3` | rendering-progress address |
 

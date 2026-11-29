@@ -6,8 +6,8 @@
 //   if (++i[instance] >= delay) i[instance] = 0;
 //   return vol(output, gain);
 //
-// Source: exe_creator/synthnodes.h line 115-121.
-// Args (per refrender.c case 12):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 115-121.
+// V1.00 harness args (historical, refrender.c case 12):
 //   instance = j
 //   val      = (slot.val1 in 1..4) ? variables[slot.val1] : 0
 //   delay    = pick_short(slot.freq, slot.freqVal, vars)
@@ -31,10 +31,10 @@
 //   - buffern is row-major Int16Array — index as instance * 2048 + i.
 
 import type { OpFn } from '../types';
-import { pickShort, pickByte, clampI16, vol, toI16 } from './_helpers';
+import { pickShort, pickByte, clampI16, vol, toI16, inVar } from './_helpers';
 
 export const op_cmb_flt_n: OpFn = (state, slotIdx, vars, slot, _t) => {
-  const val = (slot.val1 > 0 && slot.val1 <= 4) ? vars[slot.val1]! : 0;
+  const val = inVar(vars, slot.val1);
   let delay = pickShort(slot.freq, slot.freqVal, vars);
   if (delay > 2047) delay = 2047;
   const feedback = (slot.val2 > 0 && slot.val2 <= 4)

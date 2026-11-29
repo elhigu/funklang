@@ -1,37 +1,26 @@
-// Constraints for the loop region (op22 loop_gen).
+// Constraints for the loop region (op22 loop_gen) — AmigaKlang V1.5 rules.
 //
-// Klang's loop region always runs from `loopOffset` to the END of the
-// sample buffer, so loopLength is fully determined by sampleLength and
-// loopOffset — the user only picks the offset. The constraints (lifted
-// from user-stated rules):
+// The loop always runs from `loopOffset` to the END of the sample, so
+// loopLength = sampleLength - loopOffset; the user only picks the offset:
 //
-//   * sampleLength is always even (enforced upstream when the user
-//     edits it; existing patches are assumed to comply).
-//   * loopOffset must be even (divisible by 2).
-//   * loopOffset must leave at least 2 samples in the loop region —
-//     i.e. loopOffset <= sampleLength - 2.
-//   * loopOffset must be >= floor(sampleLength / 4) * 2 — the loop
-//     can start no earlier than (approximately) halfway through the
-//     sample, snapped down to the nearest even index. This matches the
-//     enumeration the user gave:
-//        SL=2  → {0}
-//        SL=4  → {2}
-//        SL=6  → {2,4}
-//        SL=8  → {4,6}
-//        SL=10 → {4,6,8}
-//        SL=12 → {6,8,10}
+//   * loopOffset is even;
+//   * 0 <= loopOffset <= sampleLength - 2 (at least 2 samples in the loop).
+//
+// V1.5 dropped the old V1.00 minimum of half the sample length (see
+// docs/klang-behavior.md 2026-11-28): the loop may start anywhere, and the
+// loop generator crossfades min(loopLength, loopOffset) samples.
 
-/** Smallest loop offset valid for `sampleLength`. */
-export function minLoopOffset(sampleLength: number): number {
-  // floor(SL/4) * 2  ==  (SL >>> 2) << 1.  Works for SL=2 (→ 0) and up.
-  if (sampleLength <= 0) return 0;
-  return (sampleLength >>> 2) << 1;
+import { normalizeLoop } from '../codegen/loop-norm';
+
+/** Smallest loop offset valid for `sampleLength` (V1.5: always 0). */
+export function minLoopOffset(_sampleLength: number): number {
+  return 0;
 }
 
 /** Largest loop offset valid for `sampleLength` (leaves ≥2 samples in the loop). */
 export function maxLoopOffset(sampleLength: number): number {
   if (sampleLength <= 2) return 0;
-  return sampleLength - 2;
+  return (sampleLength - 2) & ~1;
 }
 
 /** Enumerate every valid loop offset (ascending) for a given sample length. */
@@ -46,19 +35,13 @@ export function validLoopOffsets(sampleLength: number): number[] {
 }
 
 /**
- * Clamp a proposed loop offset to the nearest VALID value for `sampleLength`.
- * Returns 0 when sampleLength has no room for a loop (≤ 2 samples).
+ * Snap a proposed loop offset to a VALID value for `sampleLength`, exactly
+ * like V1.5 `NormalizeLoop`: odd values round UP to even, then clamp to
+ * 0..sampleLength-2. Returns 0 when there is no room for a loop.
  */
 export function clampLoopOffset(sampleLength: number, proposed: number): number {
   if (sampleLength <= 2) return 0;
-  const lo = minLoopOffset(sampleLength);
-  const hi = maxLoopOffset(sampleLength);
-  let v = Math.max(lo, Math.min(hi, proposed | 0));
-  // Snap down to the nearest even index.
-  if (v & 1) v -= 1;
-  if (v < lo) v = lo;
-  if (v > hi) v = hi;
-  return v;
+  return normalizeLoop(sampleLength, proposed).off;
 }
 
 /**

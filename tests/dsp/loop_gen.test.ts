@@ -15,10 +15,10 @@ import { describe, it, expect } from 'vitest';
 import { emptySlot } from '../../src/patch/types';
 import { renderInstrument } from '../../src/dsp/engine';
 import { applyLoopGen, shouldRunLoopGen } from '../../src/dsp/ops/loop_gen';
-import { makeMultiPatch, runBoth, fp } from './_dsp_helpers';
+import { makeMultiPatch, runBothBytes, fp, oracleReady } from './_dsp_helpers';
 import { emptyPatch } from '../../src/patch/types';
 
-describe('op loop_gen (code 22)', () => {
+describe.skipIf(!oracleReady())('op loop_gen (code 22)', () => {
   it('shouldRunLoopGen triggers whenever ANY slot has fn === 22', () => {
     // Was previously slot[15]-only to match the Amiga binary verbatim.
     // Loosened so freshly-built dense patches (loop_gen at the last
@@ -82,7 +82,7 @@ describe('op loop_gen (code 22)', () => {
     expect(Array.from(out2)).toEqual(Array.from(out1));
   });
 
-  it('downstream chordgen reads post-loopgen bytes (matches refrender)', () => {
+  it('downstream chordgen reads post-loopgen bytes (matches AmigaKlang V1.5)', () => {
     // Source instrument: saw with op22 in slot[15] (loop crossfade).
     const saw = { ...emptySlot(), outVar: 1, fn: 2, freqVal: 1024, gainVal: 127 };
     // Slots are sized to 16; slot[15] is op22.
@@ -104,7 +104,7 @@ describe('op loop_gen (code 22)', () => {
     p.instruments[0]!.loopOffset = 2048;
     p.instruments[0]!.loopLength = 2048;
 
-    const { c, js } = runBoth(p, 1);
+    const { c, js } = runBothBytes(p, 1);
     // The chord instrument's v1 stream must match between JS and C.
     expect(fp(js)).toEqual(fp(c));
 
@@ -120,7 +120,7 @@ describe('op loop_gen (code 22)', () => {
     );
     pNoLoop.instruments[0]!.loopOffset = 2048;
     pNoLoop.instruments[0]!.loopLength = 2048;
-    const { c: cNoLoop, js: jsNoLoop } = runBoth(pNoLoop, 1);
+    const { c: cNoLoop, js: jsNoLoop } = runBothBytes(pNoLoop, 1);
     // Sanity: no-loop variant also matches between C and JS.
     expect(fp(jsNoLoop)).toEqual(fp(cNoLoop));
     // CRUCIAL: with-loop output must differ from no-loop output.

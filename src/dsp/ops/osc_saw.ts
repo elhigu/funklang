@@ -2,8 +2,8 @@
 //   counter_saw[instance] += freq;
 //   return vol(counter_saw[instance], gain);
 //
-// Source: exe_creator/synthnodes.h line 27-30.
-// Args (per refrender.c case 2):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 27-30.
+// V1.00 harness args (historical, refrender.c case 2):
 //   instance = slot index j (NOT slot.instance — refrender passes (BYTE)j)
 //   freq     = pick_short(slot.freq, slot.freqVal, vars)
 //   gain     = pick_byte (slot.gain, slot.gainVal, vars)

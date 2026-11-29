@@ -445,6 +445,56 @@ export function fixture(key: string): Patch {
         { ...emptySlot(), fn: 20, outVar: 4, gain: 7 },
       ];
       break;
+    case 'dly_pow2_gain':
+      // aklang2asm 1.23 Delay: a power-of-two feedback gain shifts with
+      // `asr.w #n,d4` (V1.1 wrote the unassemblable `asr.w @GS,@d4`).
+      ins.slots = [
+        { ...emptySlot(), fn: 11, outVar: 1, val1: 2, freqVal: 512, gainVal: 1 },
+        { ...emptySlot(), fn: 11, outVar: 2, val1: 3, freqVal: 300, gainVal: 2 },
+        { ...emptySlot(), fn: 11, outVar: 3, val1: 4, freqVal: 200, gainVal: 64 },
+      ];
+      break;
+    case 'chordgen_checks': {
+      // aklang2asm 1.21+/1.23 ChordChecks: end-of-source checks only where a
+      // voice can run past the end of an EARLIER source instrument.
+      const src = p.instruments[0]!;
+      src.slots = [{ ...emptySlot(), fn: 2, outVar: 1, freqVal: 900, gainVal: 110 }];
+      src.sampleLength = 1000;
+      const long = p.instruments[1]!;
+      long.name = 'long'; long.sampleLength = 4000;
+      long.slots = [{ ...emptySlot(), fn: 18, outVar: 1, gain: 0, freq: 4, width: 7, val1: 12, val2Value: 10 }];
+      const short = p.instruments[2]!;
+      short.name = 'short'; short.sampleLength = 500;
+      short.slots = [{ ...emptySlot(), fn: 18, outVar: 1, gain: 0, freq: 3, width: 0, val1: 0, val2: 1 }];
+      break;
+    }
+    case 'clone_transpose': {
+      // aklang2asm 1.12+ CloneTranspose: literal and variable transpose.
+      ins.slots = [{ ...emptySlot(), fn: 2, outVar: 1, freqVal: 800, gainVal: 120 }];
+      ins.sampleLength = 2000;
+      const lit = p.instruments[1]!;
+      lit.name = 'lit'; lit.sampleLength = 2000;
+      lit.slots = [{ ...emptySlot(), fn: 17, outVar: 1, gain: 0, gainVal: 0, freqVal: -8000, val2Value: 10 }];
+      const mod = p.instruments[2]!;
+      mod.name = 'mod'; mod.sampleLength = 2000;
+      mod.slots = [
+        { ...emptySlot(), fn: 4, outVar: 2, freqVal: 40, gainVal: 128 },
+        { ...emptySlot(), fn: 17, outVar: 1, gain: 0, gainVal: 1, freq: 2, val2Value: 0 },
+      ];
+      break;
+    }
+    case 'clone_reverse': {
+      ins.slots = [{ ...emptySlot(), fn: 2, outVar: 1, freqVal: 600, gainVal: 120 }];
+      ins.sampleLength = 3000;
+      const r0 = p.instruments[1]!;
+      r0.name = 'rev'; r0.sampleLength = 3000;
+      r0.slots = [{ ...emptySlot(), fn: 17, outVar: 1, gain: 0, gainVal: 1, val2Value: 0 }];
+      const r1 = p.instruments[2]!;
+      r1.name = 'fwd'; r1.sampleLength = 3000;
+      r1.slots = [{ ...emptySlot(), fn: 17, outVar: 2, gain: 0, gainVal: 0, val2Value: 500 },
+        { ...emptySlot(), fn: 1, outVar: 1, val1: 2, gainVal: 100 }];
+      break;
+    }
     case 'loopGen':
     case 'loop_gen': {
       // LoopGenerator 1637-1687. NOT an OpGen: invoked by the per-instrument

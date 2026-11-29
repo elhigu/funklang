@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { parseAkp, serializeAkp } from '../../src/fileio/akp';
 import { AKP_MAGIC, N_INSTRUMENTS, N_IMPORTS } from '../../src/patch/types';
 import { corpusDir, loctroFixture, hasCorpus, hasLoctro } from '../../tools/external-paths';
+import { refSaveV15, hasRefrenderV15 } from '../_helpers/refrender-v15';
 
 const LOCTRO5 = loctroFixture();
 const PATCHES_DIR = corpusDir();
@@ -51,27 +52,30 @@ describe.skipIf(!hasLoctro())('parseAkp / serializeAkp · loctro5 fixture', () =
     expect(patch.instruments[0]!.name.length).toBeGreaterThan(0);
   });
 
-  it('round-trips loctro5 byte-for-byte', () => {
+  it.skipIf(!hasRefrenderV15())('load → save of loctro5 equals V1.5\'s', () => {
     const bytes = new Uint8Array(readFileSync(LOCTRO5));
     const patch = parseAkp(bytes);
     const out = serializeAkp(patch);
-    const d = diff(out, bytes);
+    const d = diff(out, refSaveV15(LOCTRO5));
     if (d !== 'identical') throw new Error(d);
   });
 });
 
-describe.skipIf(!hasCorpus())('parseAkp / serializeAkp · patch corpus', () => {
+// Load → save must give exactly what AmigaKlang V1.5 writes for the same file
+// (it normalises loop offsets on load, so old V1.00 files are not always
+// byte-identical to their source any more).
+describe.skipIf(!hasCorpus() || !hasRefrenderV15())('parseAkp / serializeAkp · patch corpus vs V1.5 save', () => {
   // Generate one test per .akp in the corpus.
   const patchFiles = hasCorpus()
     ? readdirSync(PATCHES_DIR).filter((f) => f.toLowerCase().endsWith('.akp'))
     : [];
   for (const f of patchFiles) {
-    it(`round-trips ${f} byte-for-byte`, () => {
+    it(`load → save of ${f} equals V1.5's`, () => {
       const path = join(PATCHES_DIR, f);
       const bytes = new Uint8Array(readFileSync(path));
       const patch = parseAkp(bytes);
       const out = serializeAkp(patch);
-      const d = diff(out, bytes);
+      const d = diff(out, refSaveV15(path));
       if (d !== 'identical') throw new Error(d);
     });
   }

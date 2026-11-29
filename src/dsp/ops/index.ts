@@ -1,4 +1,8 @@
-// Op-code → implementation map. Extended as more ops are ported.
+// Op-code → implementation map.
+//
+// The authority for every op is AmigaKlang V1.5 (AmigaKlang.Core Dsp.cs /
+// Renderer.cs), verified bit-exact by tests/dsp (tools/refrender-v15). Comments
+// citing synthnodes.h / refrender.c are historical V1.00 provenance.
 // See funklang/docs/dsp-reference.md §4 for the canonical op table.
 
 import type { OpFn } from '../types';

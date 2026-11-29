@@ -53,4 +53,5 @@ describe('emitDanScript slot statements', () => {
     instr(p, 0, 5000, [{ fn: 24, outVar: 1 }]);
     expect(() => emitDanScript(p)).toThrow(/unsupported op/i);
   });
+
 });

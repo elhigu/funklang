@@ -3,8 +3,8 @@
 //   if (buf < (dutycycle - 63) << 9) buf = -32768; else buf = 32767;
 //   return vol(buf, gain);
 //
-// Source: exe_creator/synthnodes.h line 72-76.
-// Args (per refrender.c case 5):
+// Origin (V1.00 C core, historical): exe_creator/synthnodes.h line 72-76.
+// V1.00 harness args (historical, refrender.c case 5):
 //   instance  = slot index j
 //   freq      = pick_short(slot.freq,  slot.freqVal,  vars)
 //   gain      = pick_byte (slot.gain,  slot.gainVal,  vars)

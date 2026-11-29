@@ -12,7 +12,7 @@
 // Each path below resolves to a sibling-relative default but can be overridden
 // with an env var, so the tree can be relocated without editing code. Consumers
 // that hard-depend on a missing artifact should skip cleanly (see has* helpers).
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 // tools/ -> funklang repo root -> the shared sibling parent (e.g. .../AMIGA).
@@ -55,3 +55,34 @@ export const groundtruthScratch = (): string =>
 export const hasCorpus = (): boolean => existsSync(corpusDir());
 export const hasLoctro = (): boolean => existsSync(loctroFixture());
 export const hasExeCreator = (): boolean => existsSync(exeCreatorDir());
+
+/** The AmigaKlang V1.5 release folder (examples, exe_creator with aklang2asm 1.23). */
+export const v15Dir = (): string => env('AKLANG_V15_DIR') ?? join(SIBLINGS, 'AmigaKlang_2026-11');
+
+/** The REAL V1.5 AmigaKlang.Core.dll, extracted from the release's single-file bundle. */
+export const v15CoreDll = (): string =>
+  env('AKLANG_V15_CORE_DLL') ?? join(SIBLINGS, 'reference', 'AmigaKlang-v15-bundle', 'AmigaKlang.Core.dll');
+
+/** aklang2asm 1.23 (shipped with V1.5), run under mono by the asm oracle. */
+export const aklang2asmV123Exe = (): string =>
+  env('AKLANG2ASM_V123_EXE') ?? join(v15Dir(), 'exe_creator', 'aklang2asm.exe');
+
+/** Generated V1.5 verification patches (outside the repo; see gen-verification-patches --set v15). */
+export const v15VerificationDir = (): string => join(groundtruthScratch(), 'v15-verification');
+
+export const hasV15Core = (): boolean => existsSync(v15CoreDll());
+
+/** A .NET 8 SDK `dotnet`: $DOTNET, else PATH, else the newest nix-store dotnet-sdk-wrapped-8*. */
+export function dotnetBin(): string | undefined {
+  const fromEnv = env('DOTNET');
+  if (fromEnv) return fromEnv;
+  for (const dir of (process.env.PATH ?? '').split(':')) {
+    if (dir && existsSync(join(dir, 'dotnet'))) return join(dir, 'dotnet');
+  }
+  try {
+    const hits = readdirSync('/nix/store').filter((n) => /-dotnet-sdk-wrapped-8[\d.]*$/.test(n)).sort();
+    const last = hits[hits.length - 1];
+    if (last && existsSync(join('/nix/store', last, 'bin', 'dotnet'))) return join('/nix/store', last, 'bin', 'dotnet');
+  } catch { /* no nix store */ }
+  return undefined;
+}
