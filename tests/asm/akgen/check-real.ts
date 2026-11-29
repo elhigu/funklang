@@ -9,7 +9,6 @@ import { asmBinFromPatch } from '../../../groundtruth/harness/asm-bin';
 import { emitAkGenerate } from '../../../src/asm/akgen';
 import { assembleM68k } from '../../../src/asm/vasm';
 import { corpusDir, loctroFixture, v15VerificationDir, v15FormatFixturesDir } from '../../../tools/external-paths';
-import { usesAdpcm } from '../../../src/patch/queries';
 import { tryParseBytebeat, compactFormula } from '../../../src/dsp/bytebeat';
 
 const REAL = join(import.meta.dirname, '..', '..', '..', 'groundtruth', 'corpus', 'real');
@@ -27,9 +26,6 @@ async function main() {
   for (const f of files) {
     const name = f.split('/').pop()!;
     const patch = parseAkp(new Uint8Array(readFileSync(f)));
-    // Not ported yet: the ADPCM import path (Phase 4).
-    const later = patch.importedSamples.some((_, k) => usesAdpcm(patch, k)) ? 'ADPCM imports (Phase 4)' : '';
-    if (later) { skipped.push(`${name}: ${later}`); continue; }
     // A bytebeat formula aklang2asm cannot parse: 1.23 exits with an error; so must the port.
     const badFormula = patch.instruments.some((i) => i.slots.some((s) => s.fn === 26 && s.outVar !== 0 && !tryParseBytebeat(compactFormula(s.formula)).ok));
     if (badFormula) {
