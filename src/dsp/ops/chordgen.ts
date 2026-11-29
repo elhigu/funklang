@@ -53,13 +53,8 @@ const STEPS: ReadonlyArray<[note: number, mult: number, shr: number]> = [
   [12, -1,  0],   // sample << 1
 ];
 
-export const op_chordgen: OpFn = (state, _slotIdx, vars, slot, t) => {
-  // V1.5 Dsp.chordgen: n1/n2/n3/shift are unsigned bytes, `sample` is an int,
-  // and a voice whose position is at or past the source length reads 0 (At()).
-  const src = state.cloneBuffers.get(slot.gain);
-  if (!src) return 0;
-  const length = src.length;
-  const at = (pos: number): number => (pos >= length || pos < 0 ? 0 : src[pos]! << 7);
+/** The chord sum over a source; `at(pos)` reads one voice (0 at / past the end). */
+function chord(slot: Parameters<OpFn>[3], vars: Int16Array, t: number, at: (pos: number) => number): number {
   const n1 = slot.freq & 0xff;
   const n2 = slot.width & 0xff;
   const n3 = slot.val1 & 0xff;
@@ -71,4 +66,21 @@ export const op_chordgen: OpFn = (state, _slotIdx, vars, slot, t) => {
     buf = (buf + at(offset + shift)) | 0;
   }
   return clampI16(buf);
+}
+
+export const op_chordgen: OpFn = (state, _slotIdx, vars, slot, t) => {
+  // V1.5 Dsp.chordgen: n1/n2/n3/shift are unsigned bytes, `sample` is an int,
+  // and a voice whose position is at or past the source length reads 0 (At()).
+  const src = state.cloneBuffers.get(slot.gain);
+  if (!src) return 0;
+  const length = src.length;
+  return chord(slot, vars, t, (pos) => (pos >= length || pos < 0 ? 0 : src[pos]! << 7));
+};
+
+/** V1.5 `RenderWide` chordgen (the `short[]` overload): each voice reads `sample16 >> 1`. */
+export const op_chordgen_wide: OpFn = (state, _slotIdx, vars, slot, t) => {
+  const src = state.cloneWide.get(slot.gain);
+  if (!src) return 0;
+  const length = src.length;
+  return chord(slot, vars, t, (pos) => (pos >= length || pos < 0 ? 0 : src[pos]! >> 1));
 };

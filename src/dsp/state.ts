@@ -74,5 +74,8 @@ export function newOpState(): OpState {
     bytebeat: [],
     // Engine fills with reference to patch.importedSamples for op 20.
     importedSamples: [],
+    // RenderWide: the engine fills the 16-bit sources.
+    cloneWide: new Map<number, Int16Array>(),
+    mixSourcesWide: [],
   };
 }

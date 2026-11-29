@@ -83,6 +83,30 @@ export function applyLoopGen(bytes: Int8Array, loopOffset: number, loopLength: n
 }
 
 /**
+ * The 16-bit crossfade V1.5's wide render (`RenderWide`) applies to `sample16`
+ * alongside the 8-bit one, over the same samples:
+ *   w[start+i] = (short)((w[start+i] * (short)(fall>>8) + w[start+i-loopLength] * (short)(rise>>8)) >> 15)
+ */
+export function applyLoopGenWide(wide: Int16Array, loopOffset: number, loopLength: number): void {
+  const len = loopLength | 0;
+  const fd = Math.max(0, Math.min(len, loopOffset | 0));
+  if (fd <= 0) return;
+  const start = (loopOffset | 0) + len - fd;
+  const step = (8388352 / fd) | 0;
+  let rise = 0;
+  let fall = 8388352;
+  for (let i = 0; i < fd; i++) {
+    const a = start + i;
+    const b = a - len;
+    if (a >= 0 && a < wide.length && b >= 0) {
+      wide[a] = (Math.imul(wide[a]!, (fall >> 8) << 16 >> 16) + Math.imul(wide[b]!, (rise >> 8) << 16 >> 16)) >> 15;
+    }
+    rise += step;
+    fall -= step;
+  }
+}
+
+/**
  * Does this instrument trigger loopgen?
  *
  * The Amiga binary (Form1.cs line 4828 codegen) hard-checks slot 15.

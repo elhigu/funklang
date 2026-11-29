@@ -139,3 +139,17 @@ export function importPlaybackData(imp: { data: Int8Array; adpcm: boolean } | un
   if (!d) { d = adpcmRoundTrip(imp.data); playback.set(imp.data, d); }
   return d;
 }
+
+const playbackWide = new WeakMap<Int8Array, Int16Array>();
+
+/**
+ * The 16-bit values op 20 reads in V1.5's wide render (`Renderer.ImportValue` with
+ * `sample16`): `DecodeWide(Encode(data))` for an ADPCM slot that holds data, else
+ * undefined (a plain import reads `data << 8` in both renders). Memoised per data array.
+ */
+export function importWideData(imp: { data: Int8Array; adpcm: boolean } | undefined): Int16Array | undefined {
+  if (!imp || !imp.adpcm || imp.data.length === 0) return undefined;
+  let d = playbackWide.get(imp.data);
+  if (!d) { d = adpcmDecodeWide(adpcmEncode(imp.data), imp.data.length); playbackWide.set(imp.data, d); }
+  return d;
+}

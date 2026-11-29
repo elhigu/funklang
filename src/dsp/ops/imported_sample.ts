@@ -32,3 +32,13 @@ export const op_imported_sample: OpFn = (state, _slotIdx, _vars, slot, t) => {
   if (t < 0 || t >= data.length) return 0;
   return toI16(data[t]! << 8);
 };
+
+/** V1.5 `RenderWide` import (`ImportValue` with `sample16`): an ADPCM slot plays its
+ *  16-bit `DecodeWide` values, a plain one `data << 8` as in the 8-bit render. */
+export const op_imported_sample_wide: OpFn = (state, slotIdx, vars, slot, t) => {
+  const samp = state.importedSamples[slot.gain];
+  const wide = samp?.wide;
+  if (!wide) return op_imported_sample(state, slotIdx, vars, slot, t);
+  if (t < 0 || t >= wide.length) return 0;
+  return wide[t]!;
+};

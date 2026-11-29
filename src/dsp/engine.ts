@@ -25,13 +25,13 @@
 // of the carried state it touches changed.
 
 import type { Patch, Instrument } from '../patch/types';
-import { OPS } from './ops/index';
+import { OPS, OPS_WIDE } from './ops/index';
 import { newOpState, cmbRowsFor, N_CMB_ROWS, N_DLY_ROWS } from './state';
-import { applyLoopGen, shouldRunLoopGen } from './ops/loop_gen';
+import { applyLoopGen, applyLoopGenWide, shouldRunLoopGen } from './ops/loop_gen';
 import type { RenderResult, OpFn } from './types';
 import { tryParseBytebeat, compileBytebeat } from './bytebeat';
 import { mixerPattern } from './sequencer';
-import { importPlaybackData } from './adpcm';
+import { importPlaybackData, importWideData } from './adpcm';
 
 const NOISE_SEED: readonly [number, number, number] = [0x67452301 | 0, 0xefcdab89 | 0, 0];
 
@@ -123,7 +123,7 @@ function cacheKey(patch: Patch, idx: number, ins: Instrument, touch: Touch, carr
 }
 
 function renderOne(patch: Patch, idx: number, ins: Instrument, carried: Carried,
-  results: ReadonlyArray<RenderResult | null>): RenderResult {
+  results: ReadonlyArray<RenderResult | null>, wide = false): RenderResult {
   const total = Math.max(0, ins.sampleLength);
   const sample = new Int16Array(total);
   const slotTaps = ins.slots.map(() => new Int16Array(total));
@@ -132,7 +132,9 @@ function renderOne(patch: Patch, idx: number, ins: Instrument, carried: Carried,
   // An ADPCM slot plays its decoded data, like V1.5 (the patch keeps the 8-bit original).
   state.importedSamples = patch.importedSamples.map((imp) => {
     const data = importPlaybackData(imp);
-    return data ? { data } : undefined;
+    if (!data) return undefined;
+    const w = wide ? importWideData(imp) : undefined;
+    return w ? { data, wide: w } : { data };
   });
   // Carried state lives in the shared arrays / scalars for the duration of the
   // instrument; the caller copies them back out.
@@ -155,12 +157,26 @@ function renderOne(patch: Patch, idx: number, ins: Instrument, carried: Carried,
     state.cloneBuffers.set(src, prev ? prev.bytes
       : new Int8Array(Math.max(0, patch.instruments[src]?.sampleLength ?? 0)));
   }
+  // RenderWide: the same sources as 16-bit samples (`sample16`); a self-clone reads
+  // the samples written so far, a later source reads zeros.
+  if (wide) {
+    for (const s of ins.slots) {
+      if (s.fn !== 17 && s.fn !== 18) continue;
+      const src = s.gain;
+      if (state.cloneWide.has(src)) continue;
+      if (src === idx) { state.cloneWide.set(src, sample); continue; }
+      const prev = src >= 0 && src < idx ? results[src] : null;
+      state.cloneWide.set(src, prev ? prev.sample
+        : new Int16Array(Math.max(0, patch.instruments[src]?.sampleLength ?? 0)));
+    }
+  }
 
   // Sample Mixer: the patterns and the 8-bit results of the earlier instruments.
   if (ins.slots.some((s) => s.fn === 25)) {
     state.patterns = patch.patterns;
     state.instrIdx = idx;
     state.mixSources = Array.from({ length: idx }, (_, k) => results[k]?.bytes ?? null);
+    if (wide) state.mixSourcesWide = Array.from({ length: idx }, (_, k) => results[k]?.sample ?? null);
   }
 
   // V1.5 `PrepareFormulas`: parse each bytebeat slot's formula once.
@@ -179,7 +195,7 @@ function renderOne(patch: Patch, idx: number, ins: Instrument, carried: Carried,
   for (let j = 0; j < ins.slots.length && j < 16; j++) {
     const s = ins.slots[j]!;
     if (s.fn === 0 || s.fn === 22) continue;
-    const fn = OPS[s.fn];
+    const fn = (wide ? OPS_WIDE : OPS)[s.fn];
     if (!fn) continue;
     aFns.push(fn);
     aSlots.push(s);
@@ -201,7 +217,10 @@ function renderOne(patch: Patch, idx: number, ins: Instrument, carried: Carried,
   carried.noise[0] = state.noise_x1;
   carried.noise[1] = state.noise_x2;
   carried.noise[2] = state.noise_x3;
-  if (shouldRunLoopGen(ins.slots)) applyLoopGen(bytes, ins.loopOffset, ins.loopLength);
+  if (shouldRunLoopGen(ins.slots)) {
+    applyLoopGen(bytes, ins.loopOffset, ins.loopLength);
+    if (wide) applyLoopGenWide(sample, ins.loopOffset, ins.loopLength);
+  }
   return { sample, slotTaps, bytes };
 }
 
@@ -236,6 +255,23 @@ export function renderPatch(patch: Patch, upTo = 30, cache: RenderCache = create
     results.push(result);
   }
   return results;
+}
+
+/**
+ * V1.5 `Renderer.RenderWide`: the whole patch rendered once more at 16 bit — per
+ * instrument `variable[1]` per sample, then the 16-bit loop crossfade — with clone,
+ * chordgen and the Sample Mixer reading the other instruments' 16-bit samples and an
+ * ADPCM import playing its 16-bit decode. What the XM export writes. 31 arrays of
+ * sampleLength samples (empty for an empty instrument); uncached.
+ */
+export function renderPatchWide(patch: Patch): Int16Array[] {
+  const carried = seedCarried();
+  const results: (RenderResult | null)[] = [];
+  for (let i = 0; i < 31; i++) {
+    const ins = patch.instruments[i];
+    results.push(!ins || ins.sampleLength <= 0 ? null : renderOne(patch, i, ins, carried, results, true));
+  }
+  return results.map((r) => r?.sample ?? new Int16Array(0));
 }
 
 const EMPTY: RenderResult = { sample: new Int16Array(0), slotTaps: [], bytes: new Int8Array(0) };
