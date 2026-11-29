@@ -49,6 +49,7 @@ for the module map before making changes.
 | `npm run build` | Production build (bundles vasm-WASM + size worker) |
 | `./deploy.sh "msg"` | Build + publish to funklang.mkael.net (enforces rule 1) |
 | `npm run asm:bin` | Oracle: patch → asm via real `Aklang2Asm` 1.23 (needs `mono`) |
+| `npm run aklang [-- patch.akp …]` | Open the real Windows AmigaKlang V1.5 under Wine (release folder via `AKLANG_V15_DIR`) to compare a patch against funklang |
 | `npm run oracle:build` | Build the V1.5 audio/script/save oracle (`tools/refrender-v15`, needs a .NET 8 SDK + the V1.5 `AmigaKlang.Core.dll`) |
 
 ## Conventions
