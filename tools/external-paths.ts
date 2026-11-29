@@ -70,6 +70,11 @@ export const aklang2asmV123Exe = (): string =>
 /** Generated V1.5 verification patches (outside the repo; see gen-verification-patches --set v15). */
 export const v15VerificationDir = (): string => join(groundtruthScratch(), 'v15-verification');
 
+/** V1.5-written .akp / .aki files exercising the V1.5 file sections — written by the real V1.5
+ *  writer (`RefRenderV15 make-fixtures`, run by `npm run oracle:build`), outside the repo. */
+export const v15FormatFixturesDir = (): string =>
+  env('AKLANG_V15_FORMAT_FIXTURES') ?? join(groundtruthScratch(), 'v15-format');
+
 export const hasV15Core = (): boolean => existsSync(v15CoreDll());
 
 /** A .NET 8 SDK `dotnet`: $DOTNET, else PATH, else the newest nix-store dotnet-sdk-wrapped-8*. */

@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { dotnetBin, v15CoreDll } from '../external-paths';
+import { dotnetBin, v15CoreDll, v15FormatFixturesDir } from '../external-paths';
 
 const dll = v15CoreDll();
 if (!existsSync(dll)) {
@@ -21,3 +21,11 @@ execFileSync(dotnet, ['build', here, '-c', 'Release', '-o', join(here, 'out'), `
   env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' },
 });
 console.log(`built ${join(here, 'out', 'RefRenderV15.dll')}`);
+
+// The V1.5-written file-format fixtures (tests/fileio/akp-sections.test.ts and friends).
+const fixtures = v15FormatFixturesDir();
+execFileSync(dotnet, [join(here, 'out', 'RefRenderV15.dll'), 'make-fixtures', fixtures], {
+  stdio: 'inherit',
+  env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' },
+});
+console.log(`wrote the V1.5 file-format fixtures to ${fixtures}`);
