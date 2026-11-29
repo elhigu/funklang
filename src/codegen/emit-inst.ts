@@ -4,6 +4,8 @@
 import type { Patch, Slot } from '../patch/types';
 import { diskSlots } from '../fileio/disk-slots';
 import { usesAdpcm, usesImportExtensions } from '../patch/queries';
+import { compactFormula } from '../dsp/bytebeat';
+import { mixerPattern, patternEvents, rowLength } from '../dsp/sequencer';
 
 /** V1.5 `Functions.FunctionText` (27 entries; 17/20/22 emit their own form). */
 export const OPNAME: readonly string[] = [
@@ -42,6 +44,15 @@ export function adsrArgs(slot: Slot, k: number, sampleLength: number): string {
   return `${k}, ${attack}, ${decay}, ${sustainLevel}, ${sustainLength}, ${release}, ${peak}`;
 }
 
+/** V1.5 BuildScript case 25: `slot, rowLength, n` then `row, track, source, step, volume` per note. */
+function mixerArgs(patch: Patch, j: number, s: Slot, k: number): string {
+  const pattern = patch.patterns[mixerPattern(s.gainVal)]!;
+  const events = patternEvents(pattern, j);
+  let out = `${k}, ${rowLength(pattern.speed)}, ${events.length}`;
+  for (const e of events) out += `, ${e.row}, ${e.track}, ${e.source}, ${e.step}, ${e.volume}`;
+  return out;
+}
+
 /** Arguments of one slot statement, or null when V1.5 writes no statement. */
 function slotArgs(s: Slot, k: number, sampleLength: number): string | null {
   const gain = varOr(s.gain, s.gainVal);
@@ -64,6 +75,7 @@ function slotArgs(s: Slot, k: number, sampleLength: number): string | null {
     case 19: return `${k}, ${v(s.val1)}, ${gain}`;
     case 21: return `${k}, ${v(s.val1)}, ${freq}, ${s.gain}`;
     case 23: return adsrArgs(s, k, sampleLength);
+    case 26: return `${gain}, ${compactFormula(s.formula)}`;
     default: return null;
   }
 }
@@ -104,7 +116,7 @@ export function emitDanScript(patch: Patch): string {
         s += `${out}imported_sample(smp,${slot.gain});\r\n`;
         continue;
       }
-      const args = slotArgs(slot, k, ins.sampleLength);
+      const args = slot.fn === 25 ? mixerArgs(patch, j, slot, k) : slotArgs(slot, k, ins.sampleLength);
       if (args === null) {
         throw new Error(`unsupported op fn=${slot.fn} (instrument ${j + 1}, slot ${k + 1})`);
       }
