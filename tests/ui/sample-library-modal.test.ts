@@ -325,22 +325,53 @@ describe('SAMPLES popup — selecting a slot loads it into the editor', () => {
     expect(slotData(0)).toEqual([...conv('left', 8287).subarray(200, 4000)]);
   });
 
-  it('a slot without its original audio shows its stored data to trim; channel and rate are disabled', () => {
+  it('a slot without its original audio shows its stored data; channel and rate are hidden', () => {
     const p = emptyPatch();
     const stored = Int8Array.from({ length: 1000 }, (_, i) => (i % 200) - 100);
     p.importedSamples[6] = { name: 'from file', data: stored, adpcm: false };
-    const { $, root, select, setKnob, knob, slotData } = setup(p);
+    const { $, select, knob } = setup(p);
     select(6);
     expect($('.smp-wave-meta').textContent).toContain('len 1000');
     expect([knob('#smp-start'), knob('#smp-end')]).toEqual([0, 1000]);
     expect($('#smp-source').textContent).toContain('stored');
-    expect([...root.querySelectorAll<HTMLInputElement>('input[name="smp-channel"]')].every((r) => r.disabled)).toBe(true);
-    expect($('#smp-rate').classList.contains('smp-off')).toBe(true);
-    expect($('#smp-rate').title).toMatch(/load the original audio/);
+    expect($('.smp-channel').classList.contains('hidden')).toBe(true);
+    expect($('.smp-rate-row').classList.contains('hidden')).toBe(true);
+  });
+
+  it('channel and rate show again for a slot whose original audio is in memory, and hide for an empty slot', async () => {
+    const { $, load, select } = setup();
+    select(2);
+    expect($('.smp-channel').classList.contains('hidden')).toBe(true);
+    expect($('.smp-rate-row').classList.contains('hidden')).toBe(true);
+    await load();
+    expect($('.smp-channel').classList.contains('hidden')).toBe(false);
+    expect($('.smp-rate-row').classList.contains('hidden')).toBe(false);
+    expect($('#smp-trim').classList.contains('hidden')).toBe(true); // live trim over the original: no button
+  });
+
+  it('stored data: the trim is a selection; TRIM cuts the slot to it (one undo step) and the view shows the shorter sample', () => {
+    const p = emptyPatch();
+    const stored = Int8Array.from({ length: 1000 }, (_, i) => (i % 200) - 100);
+    p.importedSamples[6] = { name: 'from file', data: stored, adpcm: false };
+    const { $, select, setKnob, knob, slotData, history, play } = setup(p);
+    select(6);
+    const trimBtn = $<HTMLButtonElement>('#smp-trim');
+    expect(trimBtn.classList.contains('hidden')).toBe(false);
+    expect(trimBtn.disabled).toBe(true); // nothing selected away yet
+    setKnob('#smp-start', 100);
     setKnob('#smp-end', 600);
-    expect(slotData(6)).toEqual([...stored.subarray(0, 600)]);
-    setKnob('#smp-end', 1000); // the stored data is still all there to un-trim
+    expect(slotData(6)).toEqual([...stored]); // not written until TRIM
+    expect(trimBtn.disabled).toBe(false);
+    $<HTMLButtonElement>('#smp-play').click(); // ▶ plays the selection
+    expect((play.mock.calls.at(-1)![0] as Int16Array).length).toBe(500);
+    trimBtn.click();
+    expect(slotData(6)).toEqual([...stored.subarray(100, 600)]);
+    expect($('.smp-wave-meta').textContent).toContain('len 500');
+    expect([knob('#smp-start'), knob('#smp-end')]).toEqual([0, 500]);
+    expect(trimBtn.disabled).toBe(true);
+    history.undo();
     expect(slotData(6)).toEqual([...stored]);
+    expect($('.smp-wave-meta').textContent).toContain('len 1000');
   });
 
   it('an empty slot shows an empty editor with LOAD', () => {

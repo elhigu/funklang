@@ -12,7 +12,8 @@
 //     per gesture (the knob / drag seals it on release).
 //   - selecting a slot loads it into the editor: from the original audio while
 //     this session still has it (sample-session.ts), else the slot's stored data,
-//     which can be trimmed but not re-converted (channel and rate disabled).
+//     which can't be re-converted (channel and rate hidden); its trim is a
+//     selection that ✂ TRIM cuts the slot to (one undo step).
 //   - ▶ / Space play the slot as the Amiga will (ADPCM-decoded when on) at the
 //     note picked in the popup's own note select (default C-3).
 //
@@ -30,11 +31,11 @@ import { openTouchTuner } from './touch-tuner';
 import type { TunableParam } from './param-list';
 import type { ImportedSample, Slot } from '../patch/types';
 import {
-  type AudioDecoder, type ChannelMode, type DecodedAudio,
+  type AudioDecoder, type ChannelMode, type DecodedAudio, type Trim,
   clampTrim, decodeAudioFile, maxTargetRate, MIN_TARGET_RATE, DEFAULT_TARGET_RATE,
 } from './sample-import';
 import {
-  SampleSession, type SlotEdit, clampedTo, fileEdit, trimmedData, withChannel, withRate, withTrim,
+  SampleSession, type SlotEdit, clampedTo, fileEdit, storedEdit, trimmedData, withChannel, withRate, withTrim,
 } from './sample-session';
 
 export interface SampleLibraryModal {
@@ -94,13 +95,14 @@ function bodyHtml(): string {
           </span>
           <span class="smp-group">name <input id="smp-name" type="text" maxlength="40" spellcheck="false"></span>
         </div>
-        <div class="smp-controls smp-knobs">
+        <div class="smp-controls smp-knobs smp-rate-row">
           <span id="smp-rate" class="smp-knob-host" title="The rate the sample is stored at (Hz). 16574 = its original pitch at C-3; lower = fewer bytes"></span>
         </div>
         <div id="smp-wave" class="smp-wave"></div>
         <div class="smp-controls smp-knobs">
           <span id="smp-start" class="smp-knob-host"></span>
           <span id="smp-end" class="smp-knob-host"></span>
+          <button id="smp-trim" type="button" class="hidden" title="Cut the slot to the selection">✂ TRIM</button>
         </div>
         <div class="smp-controls">
           <span id="smp-len"></span>
@@ -144,6 +146,8 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
   const adpcmEl = q<HTMLInputElement>('smp-adpcm');
   const nameEl = q<HTMLInputElement>('smp-name');
   const playEl = q<HTMLButtonElement>('smp-play');
+  const trimEl = q<HTMLButtonElement>('smp-trim');
+  const rateRow = overlay.querySelector('.smp-rate-row') as HTMLElement;
   const radios = [...overlay.querySelectorAll<HTMLInputElement>('input[name="smp-channel"]')];
 
   const session = new SampleSession();
@@ -203,7 +207,7 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
       onChange: (s, e, moving) => {
         if (!edit || slot === null) return null;
         const t = clampTrim(s, e, edit.full.length, maxLen(slot), moving);
-        if (t) write(withTrim(edit, t), 'trim');
+        if (t) trimTo(t);
         return t;
       },
       onCommit: seal,
@@ -225,6 +229,23 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     return k;
   };
 
+  /** Over the original audio the trim writes the slot live; over stored data it is
+   *  only a selection until TRIM cuts the slot to it. */
+  const trimTo = (t: Trim): void => {
+    if (!edit) return;
+    if (edit.source) { write(withTrim(edit, t), 'trim'); return; }
+    edit = withTrim(edit, t);
+    startKnob.setValue(t.start);
+    endKnob.setValue(t.end);
+    showTrimBtn();
+    showLength();
+  };
+  const isPartial = (e: SlotEdit | null): boolean => !!e && (e.trim.start > 0 || e.trim.end < e.full.length);
+  const showTrimBtn = (): void => {
+    trimEl.classList.toggle('hidden', !edit || !!edit.source);
+    trimEl.disabled = !isPartial(edit);
+  };
+
   const setRate = (v: number): void => {
     if (!edit?.source || slot === null) return;
     write(withRate(edit, v, maxLen(slot)), 'rate');
@@ -235,7 +256,7 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     const s = moving === 'start' ? v : edit.trim.start;
     const e = moving === 'end' ? v : edit.trim.end;
     const t = clampTrim(s, e, edit.full.length, maxLen(slot), moving);
-    if (t) write(withTrim(edit, t), 'trim');
+    if (t) trimTo(t);
     showEditor();
   };
 
@@ -307,7 +328,7 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
       sourceEl.title = '';
     } else {
       sourceEl.textContent = `stored data · ${edit.full.length} samples`;
-      sourceEl.title = `No original audio for this slot in this session: trim it, or ${NO_SOURCE_HINT} channel / rate`;
+      sourceEl.title = `No original audio for this slot in this session: ${NO_SOURCE_HINT} channel / rate`;
     }
     // channel
     const nch = src ? src.audio.channels.length : 0;
@@ -316,6 +337,9 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
       r.disabled = !src || nch < 2;
     }
     monoEl.classList.toggle('hidden', !src || nch >= 2);
+    channelEl.classList.toggle('hidden', !src);
+    rateRow.classList.toggle('hidden', !src);
+    showTrimBtn();
     channelEl.title = has && !src ? NO_SOURCE_HINT : 'Which channel of a multi-channel file to import';
     // rate
     rateKnob.setRange(MIN_TARGET_RATE, src ? maxTargetRate(src.audio.rate) : DEFAULT_TARGET_RATE);
@@ -383,7 +407,9 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
   };
 
   const playSlot = (k: number): void => {
-    const d = importPlaybackData(imp(k));
+    // The selected slot's stored data plays its selection (what TRIM will keep).
+    const sel = k === slot && edit && !edit.source && isPartial(edit) ? { ...imp(k), data: trimmedData(edit) } : imp(k);
+    const d = importPlaybackData(sel);
     if (d && d.length > 0) deps.play(toInt16(d), noteRateHz(note));
   };
 
@@ -481,6 +507,18 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
   });
 
   playEl.addEventListener('click', () => { if (slot !== null) playSlot(slot); });
+  trimEl.addEventListener('click', () => {
+    if (!edit || edit.source || slot === null || !isPartial(edit)) return;
+    const data = trimmedData(edit);
+    seal();
+    edit = storedEdit(data);
+    session.remember(slot, edit);
+    writing = true;
+    try { model.editImport(slot, { data }, 'trim'); } finally { writing = false; }
+    seal();
+    renderRows();
+    showEditor();
+  });
 
   // ── drag a sample to another slot (pointer events: mouse and touch, from the ⠿ handle) ──
   let drag: { from: number; pointerId: number; over: number | null } | null = null;

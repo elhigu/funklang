@@ -1555,7 +1555,7 @@
   .smp-list { max-height: 10.5rem; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--grid-dim); }
   .smp-list thead th { position: sticky; top: 0; background: #11141a; z-index: 1; }
   .smp-list .smp-table { margin: 0; }
-  #smp-mono.hidden { display: none; }
+  #smp-mono.hidden, .smp-channel.hidden, .smp-rate-row.hidden, #smp-trim.hidden { display: none; }
   .smp-table td, .smp-table th { padding: 1px 6px; }
   .smp-table tbody tr { cursor: pointer; }
   .smp-table tr.smp-selected td { background: var(--amber-glow); color: var(--fg-0); }

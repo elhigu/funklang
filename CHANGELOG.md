@@ -41,7 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the rate on a slider (16574 Hz = original pitch at C-3; lower = smaller and
   duller), start / end trim handles in the wave view or sliders (clamped to the
   budget), ADPCM and the name. Selecting a slot brings its settings back while
-  the original audio is in memory (a slot from a patch file can be trimmed). ▶ /
+  the original audio is in memory. A slot from a patch file shows its stored data
+  (channel and rate hidden): select a part and ✂ TRIM cuts the slot to it. ▶ /
   Space play the slot as the Amiga will, at the popup's own note. Drag a slot by
   its ⠿ handle to move or swap it; imported ops follow. The imported-sample op is
   now available in the op picker.
