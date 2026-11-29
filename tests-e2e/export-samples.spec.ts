@@ -78,3 +78,20 @@ for (const vp of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'phone'
     await page.screenshot({ path: `test-results/export-samples-${vp.name}.png` });
   });
 }
+
+test('EXPORT: write the patch into one of AmigaKlang\'s example songs (the loaded example\'s own song is preselected)', async ({ page }) => {
+  await page.goto('/');
+  await page.setInputFiles('#hidden-file-input', 'public/examples/patches/Virgill - colombia.akp');
+  const hamburger = page.locator('#menu-toggle');
+  if (await hamburger.isVisible()) await hamburger.click();
+  await page.locator('#btn-export-code').click();
+  const sel = page.locator('#ex-song');
+  await expect(sel).toHaveValue('Virgill-colombia.mod');
+  await expect(sel.locator('option')).toHaveCount(16); // the label + 15 songs
+  const [d] = await Promise.all([page.waitForEvent('download'), page.locator('#dl-ex-song').click()]);
+  expect(d.suggestedFilename()).toBe('Virgill-colombia.mod');
+  const out = await bytes(d);
+  const orig = readFileSync('public/examples/songs/Virgill-colombia.mod');
+  expect(out.subarray(950, 1084)).toEqual(orig.subarray(950, 1084)); // the song (order list) is kept
+  await expect(page.locator('#export-status')).toContainText('updated Virgill-colombia.mod');
+});

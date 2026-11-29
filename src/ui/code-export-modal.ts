@@ -24,7 +24,8 @@ import { cExportRefusal, cExportZip, emitCInst } from '../codegen/c-export';
 
 export interface CodeExportModal {
   /** `activeIdx`: the instrument "⬇ .wav" writes (the editor's current one). */
-  open(patch: Patch, activeIdx?: number): void;
+  /** `patchFileName`: the loaded file, so its own example song is preselected. */
+  open(patch: Patch, activeIdx?: number, patchFileName?: string): void;
   close(): void;
   isOpen(): boolean;
 }
@@ -38,7 +39,7 @@ function download(name: string, data: string | Uint8Array, mime: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
+export function mountCodeExportModal(root: HTMLElement, mountOpts: { fetchImpl?: typeof fetch } = {}): CodeExportModal {
   const overlay = document.createElement('div');
   overlay.id = 'code-export-overlay';
   overlay.className = 'size-breakdown-overlay hidden';
@@ -50,7 +51,7 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
   const isOpen = (): boolean => !overlay.classList.contains('hidden');
   overlay.addEventListener('click', (ev) => { if (ev.target === overlay) close(); });
 
-  const open = (patch: Patch, activeIdx = 0): void => {
+  const open = (patch: Patch, activeIdx = 0, patchFileName = ''): void => {
     // V1.5 CanExport: no asm / bin while an instrument has an error ("Error in instruments").
     const errors = patchSlotErrors(patch);
     let asm = '';
@@ -133,7 +134,7 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
     }
     // .mod / .xm / .wav are built on demand (they render the patch) so the modal opens fast.
     (overlay.querySelector('#dl-mod') as HTMLButtonElement).addEventListener('click', () => download('exemusic.mod', emitMod(patch), 'application/octet-stream'));
-    wireSampleExports(overlay, patch, activeIdx);
+    wireSampleExports(overlay, patch, activeIdx, { patchFileName, fetchImpl: mountOpts.fetchImpl });
     const isampBtn = overlay.querySelector('#dl-isamp') as HTMLButtonElement | null;
     if (isampBtn && block > IMPORT_BUDGET) { isampBtn.disabled = true; isampBtn.title = failure; }
     else isampBtn?.addEventListener('click', () =>

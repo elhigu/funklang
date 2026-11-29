@@ -16,6 +16,7 @@ deploy/
 *.bin
 # exported / uploaded modules and samples (the tests build theirs in code)
 *.mod
+!public/examples/songs/*.mod
 *.xm
 *.wav
 *.zip

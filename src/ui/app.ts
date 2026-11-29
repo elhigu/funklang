@@ -853,7 +853,7 @@ export function bootApp(root: HTMLElement): void {
 
   // EXPORT CODE panel — in-browser m68k asm + C + exact .bin for the current patch.
   const codeExport = mountCodeExportModal(root);
-  (root.querySelector('#btn-export-code') as HTMLButtonElement)?.addEventListener('click', () => codeExport.open(model.patch, state.activeIdx));
+  (root.querySelector('#btn-export-code') as HTMLButtonElement)?.addEventListener('click', () => codeExport.open(model.patch, state.activeIdx, state.patchFileName));
 
   // SAMPLES — the sample library for the 12 import slots.
   const samples = mountSampleLibraryModal(root, {

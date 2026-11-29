@@ -23,3 +23,23 @@ describe('bundled example patches', () => {
     }
   });
 });
+
+const SONGS = join(import.meta.dirname, '..', '..', 'public', 'examples', 'songs');
+
+describe('bundled example songs', () => {
+  it('index.json pairs every bundled .mod with a bundled example patch', () => {
+    const index = JSON.parse(readFileSync(join(SONGS, 'index.json'), 'utf8')) as Array<{ song: string; patch: string }>;
+    const files = readdirSync(SONGS).filter((f) => f.endsWith('.mod')).sort();
+    expect(index.map((e) => e.song).sort()).toEqual(files);
+    expect(files.length).toBe(15);
+    const patches = readdirSync(DIR);
+    for (const e of index) expect(patches, e.song).toContain(e.patch);
+  });
+
+  it('every song is a ProTracker module (M.K. at 1080)', () => {
+    for (const f of readdirSync(SONGS).filter((x) => x.endsWith('.mod'))) {
+      const b = readFileSync(join(SONGS, f));
+      expect(b.subarray(1080, 1084).toString('latin1'), f).toMatch(/^(M\.K\.|M!K!|FLT4|4CHN)$/);
+    }
+  });
+});

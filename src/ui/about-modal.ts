@@ -60,7 +60,7 @@ function bodyHtml(): string {
           <li><strong>ArchieKlang</strong> — <strong>kieran / Bitshifters</strong>: the Acorn Archimedes ARM code generator (akp2arc.py) behind Aklang2Asm's <code>-arm</code> output (<code>arcmusic.asm</code>).</li>
           <li><strong>Shrinkler</strong> — <strong>Blueberry</strong>: the executable cruncher (the “shrinkled” size).</li>
           <li><strong>vasm</strong> — <strong>Volker Barthelmann &amp; Frank Wille</strong>: the m68k assembler, compiled here to WebAssembly unmodified.</li>
-          <li><strong>Example patches</strong> (LOAD EXAMPLE) — AmigaKlang's examples by Virgill, JosSs, Juice, Nah-Kolor (Magnar &amp; Curt Cool), Tecon, Teo, Virgill &amp; Assassin and Virgill &amp; Maze, bundled with permission.</li>
+          <li><strong>Example patches and songs</strong> (LOAD EXAMPLE; EXPORT → example song) — AmigaKlang's examples by Virgill, JosSs, Juice, Nah-Kolor (Magnar &amp; Curt Cool), Tecon, Teo, Virgill &amp; Assassin and Virgill &amp; Maze, bundled with permission.</li>
         </ul>
 
         <h3>Links</h3>
