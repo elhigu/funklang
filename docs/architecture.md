@@ -6,7 +6,7 @@ WebAssembly** assembler — each usable largely on its own.
 
 ```
 patch (.akp) ──► src/dsp ───────────────► audio preview (bit-exact)
-            └──► src/codegen ──► dan-script
+            └──► src/codegen ──► dan-script · C export (bit-exact when compiled)
             └──► src/asm/akgen ──► m68k .asm ──► src/asm/vasm (WASM) ──► .bin
                                                        └──► src/asm/size-* ──► exact size
 ```
@@ -50,9 +50,13 @@ checked against.
 - **`size-ablation.ts`** — exact per-phase / per-op deltas by ablation
   (`size(full) − size(variant)`), used by the breakdown modal and op picker.
 
-### `src/codegen/` — dan-script generation
+### `src/codegen/` — dan-script, C and sample-file generation
 The pure patch→text generators: `emit-inst.ts` (`emitDanScript` = the
 `script.txt` format `Aklang2Asm` consumes — a port of V1.5 `ExeCreator.BuildScript`),
+`c-export.ts` (the C export: `Inst.h` / `Ilen.h` / `Iset.h` in the V1.00 `exe_creator`
+layout with V1.5 semantics, the zip; the static framework — V1.5 `synthnodes.h`,
+`synth.c`, host `main.c` — is in `c/`, imported `?raw`; compiled natively and compared
+with `src/dsp` and the V1.5 oracle by `tests/codegen/c-export-native.test.ts`),
 plus the sample-file writers, byte-exact with V1.5: `mod.ts` (`ModFile.WithSamples`:
 new / into an uploaded `.mod`), `xm.ts` (`XmFile.WithSamples` over the 16-bit
 `renderPatchWide`; names via `latin1.ts`, .NET's Latin-1 best fit), `wav.ts`

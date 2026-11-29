@@ -42,9 +42,10 @@ function bodyHtml(): string {
         client-side — no server, no toolchain.</p>
 
         <h3>Exports</h3>
-        <p><strong>CODE</strong> generates the m68k <code>.asm</code>, the C generators, and
-        the exact <code>.bin</code> — the <code>.bin</code> is here mainly so you can read the
-        true ship size. For the original tool's other output routes (the Shrinkler-packed
+        <p><strong>EXPORT</strong> generates the m68k <code>.asm</code>, the exact
+        <code>.bin</code> — here mainly so you can read the true ship size — and the
+        instruments as portable C (AmigaKlang V1.5's sound, sample for sample, on any
+        platform with a C compiler). For the original tool's other output routes (the Shrinkler-packed
         Amiga <code>.exe</code>, the Atari <code>.prg</code>, …), load your <code>.akp</code>
         in the original <strong>AmigaKlang</strong> and export from there.</p>
 
@@ -53,7 +54,7 @@ function bodyHtml(): string {
         synthesis design, the <code>.bin</code> format, and the code-generation approach
         are theirs. Full third-party terms are in <code>THIRD-PARTY-NOTICES.md</code>.</p>
         <ul class="about-credits">
-          <li><strong>AmigaKlang &amp; its GUI</strong> — Jochen <strong>“Virgill” Feldkötter</strong> (Alcatraz / Haujobb / Maniacs of Noise): the synth, the editor, the rendering core.</li>
+          <li><strong>AmigaKlang &amp; its GUI</strong> — Jochen <strong>“Virgill” Feldkötter</strong> (Alcatraz / Haujobb / Maniacs of Noise): the synth, the editor, the rendering core, and the C synth functions (<code>synthnodes.h</code>) the C export derives from.</li>
           <li><strong>4Klang</strong> — <strong>Gopher</strong> / Alcatraz: the modular-synth lineage AmigaKlang follows.</li>
           <li><strong>Aklang2Asm</strong> — <strong>Dan / Lemon</strong>: the patch→m68k-asm generator (V1.23) reproduced byte-for-byte, with its 16-bit <code>-unz</code> output for <strong>Platon42</strong>'s UNZ player.</li>
           <li><strong>ArchieKlang</strong> — <strong>kieran / Bitshifters</strong>: the Acorn Archimedes ARM code generator (akp2arc.py) behind Aklang2Asm's <code>-arm</code> output (<code>arcmusic.asm</code>).</li>

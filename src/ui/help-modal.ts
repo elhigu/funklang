@@ -129,6 +129,19 @@ export function helpOverlayHtml(): string {
             AmigaKlang V1.5, EXPORT lists the errors instead of the <code>.asm</code> /
             <code>.bin</code> (and the two other asm files) while a bytebeat formula doesn't parse or a Sample Mixer names an
             instrument that isn't rendered before it (<em>Error in instruments</em>).</p>
+            <h3>EXPORT · C</h3>
+            <p><strong>⬇ C (.zip)</strong> is the patch as portable C (funklang extra; AmigaKlang V1.5
+            itself has no C export): compiled with any C compiler it renders every instrument
+            sample for sample like AmigaKlang V1.5 — handy for using the instruments on other
+            platforms. The zip holds <code>Inst.h</code> (per instrument, <code>vN = op(args);</code>),
+            <code>Ilen.h</code>, <code>Iset.h</code>, <code>synthnodes.h</code> (the synth functions,
+            updated to V1.5), <code>synth.c</code> (<code>synth()</code> renders all instruments),
+            a host <code>main.c</code> + <code>Makefile</code> that write each instrument as
+            <code>.raw</code> and V1.5's <code>.wav</code>, and <code>Isamp.raw</code> when there are
+            imports — the layout of the original AmigaKlang's C framework. <strong>⬇ Inst.h</strong>
+            downloads that file alone. A bytebeat formula that doesn't parse or a mixer naming later instruments still
+            exports (silent there, as in V1.5); only the unsupported vocoder is refused (the
+            buttons' tooltip says where).</p>
             <h3>EXPORT · sample files</h3>
             <table class="help-kbd"><tbody>
               <tr><td>⬇ .wav / ⬇ all .wav</td><td>The current instrument, or every instrument longer than 2 samples (one <code>.zip</code>), as AmigaKlang V1.5 writes them: 8 bit mono at 16574 Hz (C-3); a loop-generator instrument carries its loop in the <code>smpl</code> chunk</td></tr>

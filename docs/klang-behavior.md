@@ -308,3 +308,40 @@ Enforced by [src/codegen/wav.ts](../src/codegen/wav.ts),
 [src/codegen/test-mod.ts](../src/codegen/test-mod.ts),
 [src/dsp/engine.ts](../src/dsp/engine.ts) (`renderPatchWide`) and
 [src/ui/export-samples.ts](../src/ui/export-samples.ts).
+
+## 2026-11-29 — The C export is back, updated to AmigaKlang V1.5
+
+> "That should be put back, since it is useful for compiling functions to other
+>  platforms"
+>
+> "implement missing / changes to updated Inst.h"
+
+(The C export had been removed from `main` because V1.5 dropped its C generators.)
+
+- **EXPORT → ⬇ C (.zip)** (and **⬇ Inst.h** alone) is a funklang extra on `main`:
+  it does not change the synth, it writes it down. Compiled with any C99 compiler,
+  every instrument renders **exactly like AmigaKlang V1.5** — not V1.00: the
+  user who compiles it must get V1.5's sound.
+- **Layout = upstream's V1.00 `exe_creator`**: `Inst.h` (`if (instrument == k) {
+  vN = op(args); }`, included per sample inside the instrument loop), `Ilen.h`,
+  `Iset.h`, `synthnodes.h`; plus `synth.c` (the `main-binary.c` loop), a host
+  `main.c` + `Makefile` (each instrument as `.raw` and V1.5's `.wav`) and V1.5's
+  `Isamp.raw` when the patch has imports.
+- **V1.5 semantics** (as the V1.5 renderer, i.e. what `src/dsp` plays): every slot
+  with a function runs, also with output variable 0 (the scratch `v0`; input 0
+  reads it); instruments of 1–2 samples render too; exactly `sampleLength` samples;
+  noise seeded once per pass, delay / comb positions carried; enva / envd literals;
+  onepole unsigned cutoff + mode-1 clamp; chordgen voices past the source end
+  silent; clone 16.16 + transpose + reverse (+ hold for other modes); a reverb
+  bank per slot (16 + slot·8); V1.5 loop generator; 12 imports with ADPCM decoded
+  in C; bytebeat as a C expression; the Sample Mixer as an event table.
+- **Refused only where it can't be expressed:** the vocoder (unsupported, see
+  2026-05-29). A bytebeat formula that doesn't parse or a mixer naming a later
+  instrument export (silent there, as in V1.5).
+- Where funklang's own preview differs from V1.5 (found by fuzzing the C against
+  the V1.5 oracle: `sh` with a varying step, `reverb` with a gain over 128), the C
+  follows **V1.5**.
+
+Enforced by [src/codegen/c-export.ts](../src/codegen/c-export.ts),
+[src/codegen/c/](../src/codegen/c/) and
+[tests/codegen/c-export-native.test.ts](../tests/codegen/c-export-native.test.ts).

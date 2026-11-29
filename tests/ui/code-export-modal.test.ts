@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
-// EXPORT panel contents. AmigaKlang V1.5 dropped the C generator export, so the
-// panel offers only what upstream has (asm, the assembled .bin, .mod) — no C.
+// EXPORT panel contents: the asm, the assembled .bin, .mod — and the C export
+// (funklang's V1.5 C, bit-exact when compiled; see tests/codegen/c-export-native.test.ts).
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('../../src/asm/assemble-bin', () => ({
@@ -20,15 +20,45 @@ describe('code export modal', () => {
     document.body.appendChild(root);
   });
 
-  it('offers asm, bin and mod downloads but no C export', () => {
+  it('offers asm, bin and mod downloads', () => {
     const modal = mountCodeExportModal(root);
     modal.open(emptyPatch());
     expect(root.querySelector('#dl-asm')).not.toBeNull();
     expect(root.querySelector('#dl-bin')).not.toBeNull();
     expect(root.querySelector('#dl-mod')).not.toBeNull();
-    expect(root.querySelector('#dl-c')).toBeNull();
-    const note = root.querySelector('.size-breakdown-note')!.textContent ?? '';
-    expect(note).not.toMatch(/\bC\b/);
+  });
+
+  it('offers the C export: the whole set as a .zip and Inst.h alone', () => {
+    const p = emptyPatch();
+    p.instruments[0]!.sampleLength = 100;
+    p.instruments[0]!.slots = [{ ...emptySlot(), fn: 2, outVar: 1, freqVal: 500, gainVal: 64 }];
+    mountCodeExportModal(root).open(p);
+    const zip = root.querySelector('#dl-c-zip') as HTMLButtonElement;
+    const inst = root.querySelector('#dl-inst-h') as HTMLButtonElement;
+    expect(zip.disabled).toBe(false);
+    expect(inst.disabled).toBe(false);
+    expect(root.querySelector('.code-export-inner')!.textContent).toContain('AmigaKlang V1.5');
+  });
+
+  it('refuses the C export for a vocoder, with the reason', () => {
+    const p = emptyPatch();
+    p.instruments[1]!.sampleLength = 100;
+    p.instruments[1]!.slots = [{ ...emptySlot(), fn: 24, outVar: 1, val1: 1, val2: 2 }];
+    mountCodeExportModal(root).open(p);
+    for (const id of ['dl-c-zip', 'dl-inst-h']) {
+      const btn = root.querySelector(`#${id}`) as HTMLButtonElement;
+      expect(btn.disabled, id).toBe(true);
+      expect(btn.title, id).toBe('Instrument 02, slot 1: the vocoder is not supported by funklang, so it has no C.');
+    }
+  });
+
+  it('the C export stays available while the asm is refused (a bytebeat that does not parse is silent in C too)', () => {
+    const p = emptyPatch();
+    p.instruments[0]!.sampleLength = 100;
+    p.instruments[0]!.slots = [{ ...emptySlot(), fn: 26, outVar: 1, gainVal: 128, formula: 't*' }];
+    mountCodeExportModal(root).open(p);
+    expect((root.querySelector('#dl-asm') as HTMLButtonElement).disabled).toBe(true);
+    expect((root.querySelector('#dl-c-zip') as HTMLButtonElement).disabled).toBe(false);
   });
 });
 

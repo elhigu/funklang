@@ -55,6 +55,19 @@ If you spot an attribution error or want a usage clarified, please open an issue
   of Illinois/NCSA Open Source License), © the Emscripten authors.
   Home: https://emscripten.org/ — full text: https://github.com/emscripten-core/emscripten/blob/main/LICENSE
 
+### `synthnodes.h` of the C export — derived from AmigaKlang's
+- **Original:** `exe_creator/synthnodes.h` of AmigaKlang V1.00 by Jochen **"Virgill"
+  Feldkötter** (with Dan/Lemon's sample & hold) — the C synth functions of the
+  original tool's gcc build.
+- **Where:** `src/codegen/c/synthnodes.h`, written into the EXPORT panel's C export
+  (`⬇ C (.zip)`). funklang updated it to the AmigaKlang V1.5 renderer's behaviour
+  (decay table, reverb banks, clone, chordgen, loop generator, imports, ADPCM, the
+  Sample Mixer, bytebeat, portable C99) and verifies it sample for sample.
+- **Terms:** the synthesis design and the original functions are Virgill's work and
+  are credited in the file's header; that part is not covered by funklang's MIT
+  license. `synth.c` / `main.c` (the render loop after `main-binary.c`'s, and the
+  host program) are funklang's.
+
 ---
 
 ### AmigaKlang example patches
