@@ -6,13 +6,28 @@
 
 import type { Patch } from '../../patch/types';
 import { emitDanScript } from '../../codegen/emit-inst';
-import { newAkGenState } from './state';
+import { newAkGenState, type AkGenState } from './state';
 import { emitFramework, type ParsedInstrument } from './framework';
 import { dispatchOp } from './ops';
 
+/** aklang2asm 1.23 run as funklang's oracle runs it (`-pf`): exemusic.asm, AK_Generate. */
 export function emitAkGenerate(patch: Patch): string {
-  const script = emitDanScript(patch);
+  return generate(patch, newAkGenState());
+}
+
+/** aklang2asm 1.23 `-unz` (V1.5 "Export ASM Source (16 bit)", exemusic16.asm): 16-bit
+ *  samples, one routine per instrument for Platon42's UNZ player. */
+export function emitAkGenerateUnz(patch: Patch): string {
   const st = newAkGenState();
+  st.useProgress = false;
+  st.useFineProgress = false;
+  st.wide = true;
+  st.unz = true;
+  return generate(patch, st);
+}
+
+function generate(patch: Patch, st: AkGenState): string {
+  const script = emitDanScript(patch);
 
   // Main 198-228: split on '$'; first element is the imports line — up to 12
   // lengths, `<n>a` = a 4-bit ADPCM sample of n samples ((n+1)/2 bytes).
@@ -60,12 +75,4 @@ export function emitAkGenerate(patch: Patch): string {
   });
 }
 
-/** aklang2asm 1.23 `-unz` (exemusic16.asm). */
-export function emitAkGenerateUnz(_patch: Patch): string {
-  throw new Error('akgen: -unz not implemented');
-}
-
-/** aklang2asm 1.23 `-arm` (arcmusic.asm). */
-export function emitArmGenerate(_patch: Patch, _source = 'script.txt'): string {
-  throw new Error('akgen: -arm not implemented');
-}
+export { emitArmGenerate } from './arm';
