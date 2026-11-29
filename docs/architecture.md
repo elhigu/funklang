@@ -48,7 +48,12 @@ checked against.
 ### `src/codegen/` — dan-script generation
 The pure patch→text generators: `emit-inst.ts` (`emitDanScript` = the
 `script.txt` format `Aklang2Asm` consumes — a port of V1.5 `ExeCreator.BuildScript`),
-plus `mod.ts` (the `.mod` sample export).
+plus the sample-file writers, byte-exact with V1.5: `mod.ts` (`ModFile.WithSamples`:
+new / into an uploaded `.mod`), `xm.ts` (`XmFile.WithSamples` over the 16-bit
+`renderPatchWide`; names via `latin1.ts`, .NET's Latin-1 best fit), `wav.ts`
+(`Wav.Write`), `zip.ts` (stored ZIP for "all .wav"), and `test-mod.ts`
+(funklang's test `.mod`: the song that plays every instrument at C-3). The EXPORT
+panel's section for them is `src/ui/export-samples.ts`.
 
 ### `src/patch/` — the patch model & rules
 `types.ts` (Patch / Instrument / Slot + factories), `model.ts` (`PatchModel` +

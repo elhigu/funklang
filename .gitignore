@@ -14,6 +14,11 @@ deploy/
 !public/examples/patches/*.akp
 *.aki
 *.bin
+# exported / uploaded modules and samples (the tests build theirs in code)
+*.mod
+*.xm
+*.wav
+*.zip
 
 # groundtruth compile-harness scratch + locally-built refrender binary
 groundtruth/.scratch/
