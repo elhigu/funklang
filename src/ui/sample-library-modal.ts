@@ -109,7 +109,7 @@ function bodyHtml(): string {
           <span id="smp-max" class="size-dim"></span>
         </div>
         <div class="smp-controls">
-          <button id="smp-play" type="button" class="smp-play" title="Play the slot as the Amiga will (Space)">▶ ${DEFAULT_NOTE}</button>
+          <button id="smp-play" type="button" class="smp-play" title="Play the slot as the Amiga will, at the note beside it (Space)">▶ play</button>
           <label class="smp-group" title="The note the preview plays at">note <span id="smp-note-host"></span></label>
           <label class="smp-group" title="Store this slot 4-bit ADPCM: half the bytes, a little noisier"><input id="smp-adpcm" type="checkbox"> ADPCM</label>
         </div>
@@ -196,9 +196,17 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     targetEl.textContent = String(target() + 1);
   };
 
+  /** Scroll the list just enough to show slot `k` below the sticky header
+   *  (scrollIntoView ignores the header in some browsers, hiding the row under it). */
   const scrollToSlot = (k: number): void => {
     const tr = rowsEl.querySelector(`tr[data-slot="${k}"]`) as HTMLElement | null;
-    tr?.scrollIntoView?.({ block: 'nearest' });
+    const list = overlay.querySelector('#smp-list') as HTMLElement | null;
+    if (!tr || !list) return;
+    const box = list.getBoundingClientRect();
+    const head = (list.querySelector('thead') as HTMLElement | null)?.getBoundingClientRect().height ?? 0;
+    const r = tr.getBoundingClientRect();
+    if (r.top < box.top + head) list.scrollTop -= box.top + head - r.top;
+    else if (r.bottom > box.bottom) list.scrollTop += r.bottom - box.bottom;
   };
 
   // ── editor widgets ──
@@ -289,7 +297,7 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     onChange: (n) => { note = n; showPlayLabel(); showLength(); },
   });
   q<HTMLElement>('smp-note-host').appendChild(noteSel);
-  const showPlayLabel = (): void => { playEl.textContent = `▶ ${note}`; };
+  const showPlayLabel = (): void => { playEl.textContent = '▶ play'; };
 
   const enable = (host: HTMLElement, on: boolean, hint: string): void => {
     host.classList.toggle('smp-off', !on);

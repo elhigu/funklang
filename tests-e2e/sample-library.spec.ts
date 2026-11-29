@@ -42,7 +42,7 @@ for (const vp of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'phone'
     await expect(page.locator('#smp-budget')).toHaveText('16574 / 32767'); // 1 s at the C-3 rate, written at once
     expect(await knobVal(page, '#smp-end')).toBe(16574);
     expect(await knobVal(page, '#smp-rate')).toBe(16574);
-    await expect(page.locator('#smp-play')).toHaveText('▶ C-3');
+    await expect(page.locator('#smp-play')).toHaveText('▶ play');
 
     // Channel: the radios can be changed (stereo file).
     await page.locator('.smp-channel label', { hasText: 'left' }).click();
@@ -146,6 +146,16 @@ for (const vp of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'phone'
     await expect(page.locator('#smp-rows tr[data-slot="10"]')).toBeInViewport();
     await page.mouse.wheel(0, -120);
     await expect(page.locator('#smp-rows tr.smp-selected')).toHaveAttribute('data-slot', '9');
+    // Back up to the top: the selected row must sit fully below the sticky header.
+    for (let k = 8; k >= 0; k--) {
+      await page.mouse.wheel(0, -120);
+      await expect(page.locator('#smp-rows tr.smp-selected')).toHaveAttribute('data-slot', String(k));
+      await expect.poll(async () => {
+        const head = (await page.locator('#smp-list thead').boundingBox())!;
+        const row = (await page.locator(`#smp-rows tr[data-slot="${k}"]`).boundingBox())!;
+        return row.y >= head.y + head.height - 1;
+      }, { message: `slot ${k + 1} below the header` }).toBe(true);
+    }
   });
 }
 

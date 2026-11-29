@@ -152,6 +152,30 @@ describe('SAMPLES popup — slot list', () => {
     expect(play).toHaveBeenCalledTimes(2); // landed on slot 2 (index 1) again
   });
 
+  it('the wheel scrolls the list so the selected row sits below the sticky header (not under it)', () => {
+    const { $, root } = setup();
+    const list = $('#smp-list');
+    const ROW = 20, HEAD = 24, VIEW = 100; // list box: top 0, 100 px tall; header 24 px; rows 20 px from y = 24 in content
+    let top = 0;
+    Object.defineProperty(list, 'scrollTop', { get: () => top, set: (v: number) => { top = Math.max(0, v); }, configurable: true });
+    const rect = (y: number, h: number): DOMRect => ({ top: y, bottom: y + h, height: h, left: 0, right: 0, width: 0, x: 0, y, toJSON: () => ({}) }) as DOMRect;
+    list.getBoundingClientRect = () => rect(0, VIEW);
+    (root.querySelector('#smp-list thead') as HTMLElement).getBoundingClientRect = () => rect(0, HEAD);
+    const rowRect = (k: number): DOMRect => rect(HEAD + k * ROW - top, ROW);
+    HTMLTableRowElement.prototype.getBoundingClientRect = function (this: HTMLTableRowElement) {
+      return this.dataset['slot'] !== undefined ? rowRect(Number(this.dataset['slot'])) : rect(0, HEAD);
+    };
+    const wheel = (dy: number): void => { list.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, bubbles: true, cancelable: true })); };
+    for (let i = 0; i < 8; i++) wheel(100); // slot 8 (index 7)
+    expect(rowRect(7).bottom).toBeLessThanOrEqual(VIEW);
+    for (let k = 6; k >= 0; k--) {
+      wheel(-100);
+      expect(rowRect(k).top, `slot ${k + 1}`).toBeGreaterThanOrEqual(HEAD);
+      expect(rowRect(k).bottom).toBeLessThanOrEqual(VIEW);
+    }
+    delete (HTMLTableRowElement.prototype as { getBoundingClientRect?: unknown }).getBoundingClientRect;
+  });
+
   it('no intro paragraph and no Save button: the panel copy is terse (the help modal explains)', () => {
     const { root, $ } = setup();
     expect(root.textContent).not.toContain('Pick a slot, then load');
@@ -293,11 +317,11 @@ describe('SAMPLES popup — preview', () => {
     setKnob('#smp-end', 1100);
     expect($('#smp-note').tagName).toBe('SELECT');
     expect($('#smp-note').classList.contains('note-select')).toBe(true);
-    expect($('#smp-play').textContent).toContain('C-3');
+    expect($('#smp-play').textContent).toBe('▶ play'); // the note is in its own select
     $<HTMLButtonElement>('#smp-play').click();
     expect(played()).toEqual({ s: x256(conv('mix').subarray(100, 1100)), rate: noteRateHz('C-3') });
     pickNote('A-2');
-    expect($('#smp-play').textContent).toContain('A-2');
+    expect($('#smp-play').textContent).toBe('▶ play');
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true }));
     expect(play).toHaveBeenCalledTimes(2);
     expect(played()).toEqual({ s: x256(conv('mix').subarray(100, 1100)), rate: noteRateHz('A-2') });
