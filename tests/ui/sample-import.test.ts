@@ -2,6 +2,10 @@
 // trim clamp. WAV follows V1.5 `Wav.Read` (formats, channel mean, `To8Bit`), RAW is
 // V1.5's as-is 8-bit signed, anything else goes through the browser's decoder.
 import { describe, it, expect, vi } from 'vitest';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { hasRefrenderV15, refWavV15 } from '../_helpers/refrender-v15';
 import {
   parseWav, decodeRaw, decodeAudioFile, pickChannel, resample, to8Bit, convertSample,
   clampTrim, defaultTrim, c3Speed, DEFAULT_TARGET_RATE, maxTargetRate,
@@ -203,4 +207,27 @@ describe('trim clamp', () => {
   it('re-clamps both ends when the max shrinks (e.g. ADPCM switched off)', () => {
     expect(clampTrim(100, 900, 1000, 300, 'both')).toEqual({ start: 100, end: 400 });
   });
+});
+
+describe.skipIf(!hasRefrenderV15())('WAV at its own rate, mixed = V1.5 Import sample (real Wav.Read)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'funklang-wav-'));
+  const r = (seed: number) => { let x = seed; return () => { x = (x * 1103515245 + 12345) >>> 0; return (x >>> 8) / 0x1000000 * 2 - 1; }; };
+  const cases: Array<[string, Uint8Array]> = [];
+  for (const bits of [8, 16, 24, 32] as const) {
+    for (const nch of [1, 2, 3]) {
+      const rnd = r(bits * 10 + nch);
+      const chs = Array.from({ length: nch }, (_, c) => Array.from({ length: 777 }, (_, i) =>
+        c === 0 ? Math.sin(i / 7) * 0.9 : i % 3 === 0 ? rnd() : (i % 50) / 50 - 0.5));
+      cases.push([`pcm${bits}-${nch}ch.wav`, wav(22050 + bits, chs, bits)]);
+    }
+  }
+  cases.push(['float-2ch.wav', wav(44100, [[0.5, -0.25, 1.5, -2, 0.00390625, -0.001953125], [0, 0.25, -0.5, 1, 0.5 / 128, -0.5 / 128]], 32, true)]);
+  for (const [name, bytes] of cases) {
+    it(name, () => {
+      const path = join(dir, name);
+      writeFileSync(path, bytes);
+      const a = parseWav(bytes)!;
+      expect([...convertSample(a, 'mix', a.rate)]).toEqual([...refWavV15(path)]);
+    });
+  }
 });

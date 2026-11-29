@@ -10,6 +10,7 @@ A tiny .NET 8 console app that loads a patch into the **real** V1.5
 | `script` | `ExeCreator.BuildScript` — the `script.txt` aklang2asm consumes |
 | `save` | `PatchFile.SavePatch` after loading — the `.akp` bytes V1.5 writes |
 | `isamp` | `ExeCreator.BuildImportedSamples` — the `Isamp.raw` bytes (delta-coded non-ADPCM imports, then the ADPCM blobs) |
+| `wav <file.wav>` | `Wav.Read(file).Data` — the 8-bit samples V1.5's *Import sample* stores for a WAV (all channels mixed, no resampling) |
 | `adpcm <cases.bin>` | per 8-bit input (`cases.bin` = int32 count, then int32 length + bytes each): `Adpcm.Encode` (int32 byte count + packed bytes), `Adpcm.Decode` (length bytes), `Adpcm.DecodeWide` (length int16 LE) |
 | `bytebeat <formulas.json>` | per formula of a JSON string array: `Bytebeat.TryParse` (the folded tree in prefix form, or the error), `Bytebeat.Compact`, and `Eval` for t = 0..65535 |
 | `make-fixtures <outDir>` | writes `.akp` / `.aki` files that use the V1.5 file sections (patterns, imports 9–12 + ADPCM flags, bytebeat formulas, exe text) and the V1.5 ops (`bytebeat-*.akp`: the examples, every operator, gains, refused formulas; `mixer-*.akp`: Sample Mixer patterns — tracks, speeds, volumes, notes, sources at/after the mixer, chained mixers; `adpcm-*.akp`: ADPCM imports mixed with delta slots, all 12 slots, ADPCM only, 1–3 sample slots, an ADPCM slot behind 40000 delta bytes, a clone of an ADPCM instrument), built with the Core API and saved by `PatchFile.SavePatch` / `SaveInstrument` |

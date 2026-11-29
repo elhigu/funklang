@@ -66,6 +66,15 @@ export function refIsampV15(akpPath: string): Uint8Array {
   return new Uint8Array(run('isamp', akpPath));
 }
 
+/** V1.5 `Wav.Read(file).Data`: what V1.5's *Import sample* stores for a WAV file. */
+export function refWavV15(wavPath: string): Int8Array {
+  const out = execFileSync(dotnetBin()!, [DLL, 'wav', wavPath], {
+    maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' },
+  });
+  return new Int8Array(out.buffer, out.byteOffset, out.length).slice();
+}
+
 /** One input as the REAL V1.5 `Adpcm` codes it (`RefRenderV15 adpcm`). */
 export interface RefAdpcm {
   /** `Adpcm.Encode(data, length)`: (length + 1) / 2 packed bytes, high nibble first. */

@@ -8,6 +8,8 @@
 //   V1.5's constant folding, else the TryParse error), str Bytebeat.Compact(formula), and when ok 65536 x
 //   uint16 Bytebeat.Eval for t = 0..65535. str = int32 LE byte length + UTF-8 bytes.
 //   isamp  : ExeCreator.BuildImportedSamples — the Isamp.raw bytes (delta-coded imports, then ADPCM blobs)
+// Usage: RefRenderV15 wav <file.wav>
+//   Wav.Read(file).Data — the 8-bit samples V1.5's "Import sample" stores for a WAV (channels mixed).
 // Usage: RefRenderV15 adpcm <cases.bin>
 //   cases.bin = int32 LE count, then per case int32 LE length + length bytes (8-bit signed samples).
 //   Per case: Adpcm.Encode (int32 LE byte count + packed bytes), Adpcm.Decode (length bytes),
@@ -28,12 +30,20 @@ internal static class Program
     {
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("usage: RefRenderV15 render|wide|script|save|isamp <patch.akp> | bytebeat <formulas.json> | adpcm <cases.bin> | make-fixtures <outDir>");
+            Console.Error.WriteLine("usage: RefRenderV15 render|wide|script|save|isamp <patch.akp> | bytebeat <formulas.json> | adpcm <cases.bin> | wav <file.wav> | make-fixtures <outDir>");
             return 2;
         }
         if (args[0] == "bytebeat")
         {
             BytebeatDump(args[1]);
+            return 0;
+        }
+        if (args[0] == "wav")
+        {
+            using var f = File.OpenRead(args[1]);
+            byte[] data = Wav.Read(f).Data;
+            using var o = Console.OpenStandardOutput();
+            o.Write(data, 0, data.Length);
             return 0;
         }
         if (args[0] == "adpcm")
