@@ -102,3 +102,18 @@ export function maxImportLength(patch: Patch, slot: number, adpcm: boolean): num
   const n = Math.min(MAX_IMPORT_LENGTH, adpcm ? 2 * left : left);
   return n - (n & 1);
 }
+
+/** V1.5 `Patch.UsesLoopGenerator`: the loop generator sits in (disk) slot 16. */
+export function usesLoopGenerator(ins: Instrument): boolean {
+  return diskSlots(ins)[15]?.fn === 22;
+}
+
+/** An instrument the V1.5 sample exports write: longer than 2 samples (`NumberOfInstruments`). */
+export const isExportedInstrument = (ins: Instrument | undefined): boolean => !!ins && ins.sampleLength > 2;
+
+/** V1.5 `Patch.HighestInstrument`: 1 + the last instrument longer than 2 samples (1 when none). */
+export function highestInstrument(patch: Patch): number {
+  let n = 0;
+  for (let i = 0; i < 31; i++) if (isExportedInstrument(patch.instruments[i])) n = i;
+  return n + 1;
+}
