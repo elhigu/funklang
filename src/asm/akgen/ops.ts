@@ -3,6 +3,7 @@
 // stubs that throw until ported.
 
 import type { AkGenState } from './state';
+import { tryParseBytebeat, type BytebeatNode } from '../../dsp/bytebeat';
 import {
   remapVarToRegisterOrImmediate,
   getDecayValue,
@@ -10,7 +11,8 @@ import {
   getChordValue,
 } from './helpers';
 
-export type OpGen = (st: AkGenState, output: string, inputs: string[]) => string;
+/** `stmt` is the whole statement (bytebeat parses its formula from it). */
+export type OpGen = (st: AkGenState, output: string, inputs: string[], stmt: string) => string;
 
 /** Program.cs Volume 465-498. */
 export function volume(st: AkGenState, output: string, inputs: string[]): string {
@@ -1333,6 +1335,209 @@ export function loopGenerator(
   return empty.replaceAll('@DT', String(step));
 }
 
+/**
+ * Program.cs SampleMixer (1.23). 42 words of op instance per mixer:
+ *   +0 row countdown, +2 next row, then per track (4 + track*20) sample address .l,
+ *   length .l, 16.16 position .l, step .l, volume .w.
+ * Inputs: slot, rowLength, n, then n × (row, track, source, step, volume).
+ */
+export function sampleMixer(st: AkGenState, output: string, inputs: string[]): string {
+  const newValue = remapVarToRegisterOrImmediate(output);
+  const num = parseInt(inputs[1]!, 10);
+  const num2 = parseInt(inputs[2]!, 10);
+  const instanceVal = st.currentWordInstance * 2;
+  const v = (offset: number): string => 'AK_OpInstance+' + (instanceVal + offset) + '(a5)';
+  const voice = (track: number): number => 4 + track * 20;
+  // SortedDictionary<row, List<event>>: rows ascending, events in script order.
+  const rows = new Map<number, number[][]>();
+  const used = [false, false, false, false];
+  for (let i = 0; i < num2; i++) {
+    const at = 3 + i * 5;
+    const ev = [0, 1, 2, 3, 4].map((k) => parseInt(inputs[at + k]!, 10));
+    if (!rows.has(ev[0]!)) rows.set(ev[0]!, []);
+    rows.get(ev[0]!)!.push(ev);
+    used[ev[1]!] = true;
+  }
+  let e = '';
+  e += '\t\t\t\ttst.w\t' + v(0) + '\n';
+  e += '\t\t\t\tbne.w\t.MixNoRow_' + st.localLabel + '\n';
+  e += '\t\t\t\tmove.w\t' + v(2) + ',d4\n';
+  e += '\t\t\t\tcmp.w\t#16,d4\n';
+  e += '\t\t\t\tbhs.w\t.MixNoRow_' + st.localLabel + '\n';
+  e += '\t\t\t\taddq.w\t#1,' + v(2) + '\n';
+  e += '\t\t\t\tmove.w\t#' + num + ',' + v(0) + '\n';
+  for (const key of [...rows.keys()].sort((a, b) => a - b)) {
+    e += '\t\t\t\tcmp.w\t#' + key + ',d4\n';
+    e += '\t\t\t\tbne.w\t.MixRow' + key + '_' + st.localLabel + '\n';
+    for (const ev of rows.get(key)!) {
+      const n4 = voice(ev[1]!);
+      if (ev[2]! < 0) {
+        e += '\t\t\t\tclr.l\t' + v(n4 + 4) + '\n';
+        continue;
+      }
+      e += '\t\t\t\tmove.l\tAK_SmpAddr+' + ev[2]! * 4 + '(a5),' + v(n4) + '\n';
+      e += '\t\t\t\tmove.l\tAK_SmpLen+' + ev[2]! * 4 + '(a5),' + v(n4 + 4) + '\n';
+      e += '\t\t\t\tclr.l\t' + v(n4 + 8) + '\n';
+      e += '\t\t\t\tmove.l\t#' + ev[3]! + ',' + v(n4 + 12) + '\n';
+      e += '\t\t\t\tmove.w\t#' + ev[4]! + ',' + v(n4 + 16) + '\n';
+    }
+    e += '.MixRow' + key + '_' + st.localLabel + '\n';
+  }
+  e += '.MixNoRow_' + st.localLabel + '\n';
+  e += '\t\t\t\tsubq.w\t#1,' + v(0) + '\n';
+  e += '\t\t\t\tmoveq\t#0,d5\n';
+  for (let j = 0; j < 4; j++) {
+    if (!used[j]) continue;
+    const n5 = voice(j);
+    e += '\t\t\t\tmove.l\t' + v(n5 + 8) + ',d6\n';
+    e += '\t\t\t\tclr.w\td6\n';
+    e += '\t\t\t\tswap\td6\n';
+    e += '\t\t\t\tcmp.l\t' + v(n5 + 4) + ',d6\n';
+    e += '\t\t\t\tbge.s\t.MixVoice' + j + '_' + st.localLabel + '\n';
+    e += '\t\t\t\tmove.l\t' + v(n5) + ',a4\n';
+    e += '\t\t\t\tmove.b\t(a4,d6.l),d4\n';
+    e += '\t\t\t\text.w\td4\n';
+    e += '\t\t\t\tmuls\t' + v(n5 + 16) + ',d4\n';
+    e += '\t\t\t\tadd.l\td4,d5\n';
+    e += '\t\t\t\tmove.l\t' + v(n5 + 12) + ',d6\n';
+    e += '\t\t\t\tadd.l\td6,' + v(n5 + 8) + '\n';
+    e += '.MixVoice' + j + '_' + st.localLabel + '\n';
+  }
+  e += '\t\t\t\tasl.l\t#2,d5\n';
+  e += '\t\t\t\tcmp.l\t#32767,d5\n';
+  e += '\t\t\t\tble.s\t.MixNoMax_' + st.localLabel + '\n';
+  e += '\t\t\t\tmove.w\t#32767,d5\n';
+  e += '\t\t\t\tbra.s\t.MixDone_' + st.localLabel + '\n';
+  e += '.MixNoMax_' + st.localLabel + '\n';
+  e += '\t\t\t\tcmp.l\t#-32768,d5\n';
+  e += '\t\t\t\tbge.s\t.MixDone_' + st.localLabel + '\n';
+  e += '\t\t\t\tmove.w\t#-32768,d5\n';
+  e += '.MixDone_' + st.localLabel + '\n';
+  e += '\t\t\t\tmove.w\td5,@OR\n';
+  e = e.replaceAll('@OR', newValue);
+  st.currentWordInstance += 42;
+  return e;
+}
+
+/** Program.cs BB: one indented instruction line. */
+const BB = (instruction: string): string => '\t\t\t\t' + instruction + '\n';
+
+/**
+ * Program.cs BytebeatOp (1.23): `vN = bytebeat(gain, formula)`. The formula (after
+ * the first comma, up to the last `)`) is parsed with the same parser as V1.5 and
+ * compiled to a d4 expression over t = d7 (BytebeatExpr), then centred, scaled by
+ * the gain (128 = none, a power of two = asr, else muls) and stored.
+ */
+export function bytebeatOp(st: AkGenState, output: string, _inputs: string[], line: string): string {
+  const open = line.indexOf('(');
+  const close = line.lastIndexOf(')');
+  const text = line.substring(open + 1, close);
+  const comma = text.indexOf(',');
+  const gain = remapVarToRegisterOrImmediate(text.substring(0, comma).trim());
+  const formula = text.substring(comma + 1);
+  const parsed = tryParseBytebeat(formula);
+  if (!parsed.ok) throw new Error(`Error in bytebeat formula '${formula}': ${parsed.error}`);
+  const out = remapVarToRegisterOrImmediate(output);
+  const labels = { n: 0 };
+  const label = (name: string): string => '.BB' + name + '_' + st.localLabel + '_' + labels.n++;
+  let e = bytebeatExpr(parsed.node, label);
+  e += BB('lsl.w\t#8,d4');
+  e += BB('eor.w\t#$8000,d4');
+  if (gain === '#128') return e + BB('move.w\td4,' + out);
+  if (Object.prototype.hasOwnProperty.call(st.mulRightShifts, gain)) {
+    e += BB('asr.w\t' + st.mulRightShifts[gain]! + ',d4');
+    return e + BB('move.w\td4,' + out);
+  }
+  if (gain.includes('#')) {
+    e += BB('muls\t' + gain + ',d4');
+  } else {
+    e += BB('move.w\t' + gain + ',d5');
+    e += BB('and.w\t#255,d5');
+    e += BB('muls\td5,d4');
+  }
+  e += BB('asr.l\t#7,d4');
+  return e + BB('move.w\td4,' + out);
+}
+
+/** Program.cs BytebeatOperand: an immediate / t operand needs no evaluation. */
+function bytebeatOperand(n: BytebeatNode): string | null {
+  if (n.op === 'Const') return '#' + n.value;
+  if (n.op === 'T') return 'd7';
+  return null;
+}
+
+/** Program.cs BytebeatExpr: the value of `n` into d4 (d5 / d6 / the stack as scratch). */
+function bytebeatExpr(n: BytebeatNode, label: (name: string) => string): string {
+  switch (n.op) {
+    case 'Const': return BB(n.value < 128 ? 'moveq\t#' + n.value + ',d4' : 'move.w\t#' + n.value + ',d4');
+    case 'T': return BB('move.w\td7,d4');
+    case 'Neg': return bytebeatExpr(n.a!, label) + BB('neg.w\td4');
+    case 'Not': return bytebeatExpr(n.a!, label) + BB('not.w\td4');
+    case 'LogNot': return bytebeatExpr(n.a!, label) + BB('tst.w\td4') + BB('seq\td4') + BB('and.w\t#1,d4');
+    case 'Cond': {
+      const elseL = label('Else');
+      const endL = label('End');
+      let t2 = bytebeatExpr(n.a!, label) + BB('tst.w\td4') + BB('beq\t' + elseL);
+      t2 = t2 + bytebeatExpr(n.b!, label) + BB('bra\t' + endL);
+      return t2 + elseL + '\n' + bytebeatExpr(n.c!, label) + endL + '\n';
+    }
+    default: {
+      let operand = bytebeatOperand(n.b!);
+      let t2 = bytebeatExpr(n.a!, label);
+      if (operand === null) {
+        t2 += BB('move.w\td4,-(sp)');
+        t2 += bytebeatExpr(n.b!, label);
+        t2 += BB('move.w\td4,d5');
+        t2 += BB('move.w\t(sp)+,d4');
+        operand = 'd5';
+      }
+      const flag = operand.startsWith('#');
+      const num = flag ? n.b!.value : 0;
+      switch (n.op) {
+        case 'Add': return t2 + BB('add.w\t' + operand + ',d4');
+        case 'Sub': return t2 + BB('sub.w\t' + operand + ',d4');
+        case 'Mul': return t2 + BB('mulu.w\t' + operand + ',d4');
+        case 'And': return t2 + BB('and.w\t' + operand + ',d4');
+        case 'Or': return t2 + BB('or.w\t' + operand + ',d4');
+        case 'Xor': return t2 + BB('eor.w\t' + operand + ',d4');
+        case 'Shl': case 'Shr': {
+          const ins = n.op === 'Shl' ? 'lsl.w\t' : 'lsr.w\t';
+          if (!flag) return t2 + BB(ins + operand + ',d4');
+          let sh = num & 0x3f;
+          if (sh === 0) return t2;
+          if (sh >= 16) return t2 + BB('moveq\t#0,d4');
+          while (sh > 8) { t2 += BB(ins + '#8,d4'); sh -= 8; }
+          return t2 + BB(ins + '#' + sh + ',d4');
+        }
+        case 'Div': case 'Mod': {
+          const tail = (n.op === 'Mod' ? BB('swap\td6') : '') + BB('move.w\td6,d4');
+          const div = BB('moveq\t#0,d6') + BB('move.w\td4,d6') + BB('divu.w\t' + operand + ',d6') + tail;
+          if (flag) return t2 + (num === 0 ? BB('moveq\t#0,d4') : div);
+          const div0 = label('Div0');
+          const divEnd = label('DivEnd');
+          t2 = t2 + BB('tst.w\t' + operand) + BB('beq.s\t' + div0) + div + BB('bra.s\t' + divEnd);
+          return t2 + div0 + '\n' + BB('moveq\t#0,d4') + divEnd + '\n';
+        }
+        case 'LogAnd': case 'LogOr': {
+          const and = n.op === 'LogAnd';
+          if (flag) {
+            if (and && num === 0) return t2 + BB('moveq\t#0,d4');
+            if (!and && num !== 0) return t2 + BB('moveq\t#1,d4');
+            return t2 + BB('tst.w\td4') + BB('sne\td4') + BB('and.w\t#1,d4');
+          }
+          t2 = t2 + BB('tst.w\td4') + BB('sne\td6') + BB('tst.w\t' + operand) + BB('sne\td4');
+          return t2 + BB((and ? 'and.b\t' : 'or.b\t') + 'd6,d4') + BB('and.w\t#1,d4');
+        }
+        default: {
+          const set = n.op === 'Lt' ? 'scs' : n.op === 'Le' ? 'sls' : n.op === 'Gt' ? 'shi'
+            : n.op === 'Ge' ? 'scc' : n.op === 'Eq' ? 'seq' : 'sne';
+          return t2 + BB('cmp.w\t' + operand + ',d4') + BB(set + '\td4') + BB('and.w\t#1,d4');
+        }
+      }
+    }
+  }
+}
+
 function stub(name: string): OpGen {
   return () => {
     throw new Error(`akgen: op '${name}' not implemented`);
@@ -1345,6 +1550,7 @@ function stub(name: string): OpGen {
  * another; we keep the original ordering.
  */
 export const OP_DISPATCH: Array<{ match: string; gen: OpGen }> = [
+  { match: 'bytebeat(', gen: bytebeatOp },
   { match: 'vol(', gen: volume },
   { match: 'osc_saw(', gen: oscSaw },
   { match: 'osc_tri(', gen: oscTri },
@@ -1365,6 +1571,7 @@ export const OP_DISPATCH: Array<{ match: string; gen: OpGen }> = [
   { match: 'chordgen(', gen: chordGen },
   { match: 'clone(', gen: clone },
   { match: 'clone_reverse(', gen: cloneReverse },
+  { match: 'samplemixer(', gen: sampleMixer },
   { match: 'imported_sample(', gen: importedSample },
   { match: 'distortion(', gen: distortion },
   { match: 'adsr(', gen: adsr },
@@ -1372,7 +1579,7 @@ export const OP_DISPATCH: Array<{ match: string; gen: OpGen }> = [
 
 export function dispatchOp(st: AkGenState, stmt: string, output: string, inputs: string[]): string {
   for (const { match, gen } of OP_DISPATCH) {
-    if (stmt.includes(match)) return gen(st, output, inputs);
+    if (stmt.includes(match)) return gen(st, output, inputs, stmt);
   }
   // Main has no else: an unrecognised statement contributes nothing.
   return '';

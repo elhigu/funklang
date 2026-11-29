@@ -144,3 +144,30 @@ Enforced by [src/codegen/loop-norm.ts](../src/codegen/loop-norm.ts) (`normalizeL
 [src/patch/loop-rules.ts](../src/patch/loop-rules.ts), [src/fileio/akp.ts](../src/fileio/akp.ts)
 (normalise + inert misplaced loop_gen on load), [src/patch/model.ts](../src/patch/model.ts)
 (default offset) and [src/dsp/ops/loop_gen.ts](../src/dsp/ops/loop_gen.ts).
+
+## 2026-11-29 — Sample Mixer without a sequencer; bytebeat like V1.5
+
+User, 2026-11-29: *"no need to implement the sequencer"*. So:
+
+- The **Sample Mixer (op 25)** plays and exports the patterns already in a loaded
+  V1.5 patch, bit-exact with V1.5, but funklang offers no way to author patterns:
+  the op is **not in the op picker**, and an existing mixer slot shows its pattern
+  number (`gainval % 16`) read-only.
+- V1.5's editor rules apply: a mixer may only play instruments rendered before it
+  (not available in instrument 1); otherwise the instrument is flagged red with
+  V1.5's message. A mixer's sources count as cross-instrument dependencies (like
+  clone sources) for re-rendering.
+- Reordering instruments re-points pattern instrument numbers with the same
+  old→new map as clone sources. (V1.5 has no reorder, so this is funklang's rule;
+  pattern numbers are never reset because a pattern is shared by every mixer that
+  plays it — a mixer left naming a later instrument just turns red.)
+- **Bytebeat (op 26)** works as in V1.5: a new one starts with
+  `t*(t>>5|t>>8)` at gain 128 (`BytebeatDefaults`), the formula is trimmed and
+  capped at 120 characters when applied, an unparsable formula is an error (the
+  slot is silent and flagged red), and changing the op away from bytebeat drops
+  the formula (`ClearSlot`).
+
+Enforced by [src/patch/validation.ts](../src/patch/validation.ts) (`slotError`),
+[src/patch/clone-graph.ts](../src/patch/clone-graph.ts) (`slotSources`),
+[src/patch/model.ts](../src/patch/model.ts) (`moveInstrument`) and
+[src/schema/op-metadata.ts](../src/schema/op-metadata.ts) (`notInPicker`, insert / op-change defaults).

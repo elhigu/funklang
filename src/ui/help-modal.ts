@@ -39,7 +39,7 @@ export function helpOverlayHtml(): string {
             <h3>Instruments (sidebar)</h3>
             <table class="help-kbd"><tbody>
               <tr><td>Click / <kbd>↑</kbd><kbd>↓</kbd> / wheel</td><td>Select an instrument (auditions if auto-play is on)</td></tr>
-              <tr><td>Drag a row</td><td>Reorder; clone/chordgen sources auto-rewire (links that break Klang's lower-index rule reset to 01)</td></tr>
+              <tr><td>Drag a row</td><td>Reorder; clone/chordgen sources auto-rewire (links that break Klang's lower-index rule reset to 01), and Sample Mixer patterns follow the moved instruments</td></tr>
               <tr><td>Hover a row → ✕</td><td>Reset that instrument (confirms first)</td></tr>
             </tbody></table>
 
@@ -70,13 +70,14 @@ export function helpOverlayHtml(): string {
               <tr><td>loop_gen</td><td>Always pinned to the last slot; only one per instrument. The loop runs from its offset to the end; the offset can be anywhere (even, from 0) and starts at half the sample when the op is added. The end of the loop is crossfaded with the part before the offset (0 = no crossfade)</td></tr>
               <tr><td>mul const</td><td>Integer knob and the float sidecar share one value (val / 32767 ≈ −1..1)</td></tr>
               <tr><td>imported (sample)</td><td>Plays one of the patch's 12 import slots (AmigaKlang V1.5; an empty slot reads <em>(empty)</em>). An import flagged ADPCM in V1.5 plays its 8-bit original here until ADPCM is supported</td></tr>
-              <tr><td>samplemixer · bytebeat (greyed)</td><td>AmigaKlang V1.5's Sample Mixer and Bytebeat ops. Patches that use them load and save with their patterns and formulas intact, but those slots are silent here until the ops are ported</td></tr>
+              <tr><td>bytebeat</td><td>AmigaKlang V1.5's Bytebeat: a formula over the sample number t makes the sound (the low byte is the sample). Type it in the formula box and press <kbd>Enter</kbd> (or click away) to apply, <kbd>Esc</kbd> reverts; or pick one of V1.5's examples. Numbers 0–65535 or <code>0x..</code>, C operators <code>* / % + - &lt;&lt; &gt;&gt; &lt; &lt;= &gt; &gt;= == != &amp; ^ | &amp;&amp; || ?:</code> and unary <code>- ~ !</code>; unsigned 16 bit (overflow wraps, x/0 = 0, shifts by 16 or more give 0), at most 120 characters. A formula that doesn't parse shows its error under the box, the slot is silent and the instrument turns red. A new bytebeat starts with <code>t*(t&gt;&gt;5|t&gt;&gt;8)</code> at gain 128; changing the op away from bytebeat drops the formula</td></tr>
+              <tr><td>samplemixer</td><td>AmigaKlang V1.5's Sample Mixer plays the patterns of a loaded V1.5 patch (4 tracks of earlier instruments, each note one-shot, pitch relative to C-3). funklang has no pattern editor, so the op is not in the picker; the slot shows its pattern number read-only, with its speed, length in samples and the instruments it plays</td></tr>
               <tr><td>⋯ menu (header)</td><td>IMPORT / EXPORT <code>.aki</code> + REMOVE for the active instrument</td></tr>
             </tbody></table>
 
             <h3>Validation (red = needs fixing)</h3>
             <table class="help-kbd"><tbody>
-              <tr><td>Red instrument row</td><td>A slot has an unwired var-source (a v1–v4 no slot writes), a REQUIRED input left "—" (e.g. reverb/filters/add — the patch won't even assemble), or a bad clone source — fix the red dropdown</td></tr>
+              <tr><td>Red instrument row</td><td>A slot has an unwired var-source (a v1–v4 no slot writes), a REQUIRED input left "—" (e.g. reverb/filters/add — the patch won't even assemble), a bad clone source, a bytebeat formula that doesn't parse, or a Sample Mixer whose pattern names an instrument that is not rendered before it (AmigaKlang V1.5's rules) — fix the red control</td></tr>
               <tr><td>Red dropdown / (unset)</td><td>That v1–v4 is written by NO slot — it's silence; or a required input is "—". (clone source must be a lower-numbered instrument)</td></tr>
               <tr><td>Cyan dropdown / (feedback #N)</td><td>That v1–v4 is written only by a LATER slot (phase N). The variable bank persists across samples, so the read picks up phase N's value from the PREVIOUS sample — a deliberate one-sample feedback loop, not an error</td></tr>
               <tr><td>Loop edge (top wave-view)</td><td>Drag the pink left edge to retune the loop offset (snaps to the valid even position)</td></tr>
@@ -103,7 +104,10 @@ export function helpOverlayHtml(): string {
             downloads the <code>.asm</code>, the exact <code>.bin</code>, and
             a <code>.mod</code> (every instrument's rendered sample baked into an empty
             ProTracker module, ready to load in a tracker). Patches the generator can't build
-            (e.g. a required input left unwired) read <em>size unavailable</em>.</p>
+            (e.g. a required input left unwired) read <em>size unavailable</em>. Like
+            AmigaKlang V1.5, EXPORT lists the errors instead of the <code>.asm</code> /
+            <code>.bin</code> while a bytebeat formula doesn't parse or a Sample Mixer names an
+            instrument that isn't rendered before it (<em>Error in instruments</em>).</p>
             <p>The bottom-right badge is an activity light: it blinks
             <strong>ASSEMBLING</strong> / <strong>SHRINKLING</strong> while the .bin is being
             built or packed, <strong>PLAYING</strong> while audio sounds, and rests at a

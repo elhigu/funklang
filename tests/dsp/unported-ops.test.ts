@@ -1,13 +1,12 @@
-// AmigaKlang V1.5 ops funklang loads and saves but does not render yet:
-// samplemixer (25) and bytebeat (26) arrive in Phase 3. Like vocoder (24) they
-// write silence to their output variable, so a slot after them is unaffected and
-// a v1 they overwrite goes quiet.
+// Vocoder (24) is deliberately unsupported (klang-behavior.md, 2026-05-29): it
+// loads and saves, and writes silence to its output variable, so a slot after it is
+// unaffected and a v1 it overwrites goes quiet.
 import { describe, it, expect } from 'vitest';
 import { renderInstrument } from '../../src/dsp/engine';
 import { emptyPatch, emptySlot } from '../../src/patch/types';
 
-describe('unported V1.5 ops render silent', () => {
-  for (const fn of [24, 25, 26]) {
+describe('vocoder renders silent', () => {
+  for (const fn of [24]) {
     it(`op ${fn} writes 0 to its output`, () => {
       const p = emptyPatch();
       const ins = p.instruments[0]!;

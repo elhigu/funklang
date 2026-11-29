@@ -1,7 +1,8 @@
 // Node-side helper for the AmigaKlang V1.5 oracle harness (tools/refrender-v15).
 // Build it first with `npm run oracle:build`; suites skip while it is absent.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { dotnetBin, v15FormatFixturesDir } from '../../tools/external-paths';
 
@@ -67,4 +68,41 @@ export function refSaveV15(akpPath: string): Uint8Array {
 export function v15FormatFixtures(ext: '.akp' | '.aki'): string[] {
   const dir = v15FormatFixturesDir();
   return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(ext)).sort().map((f) => join(dir, f)) : [];
+}
+
+/** One formula as the REAL V1.5 `Bytebeat` sees it (`RefRenderV15 bytebeat`). */
+export interface RefBytebeat {
+  ok: boolean;
+  /** ok: the parsed tree in prefix form after constant folding, e.g. `(Mul t (Or (Shr t #5) (Shr t #8)))`; else the TryParse error. */
+  text: string;
+  /** `Bytebeat.Compact(formula)`. */
+  compact: string;
+  /** ok: `Bytebeat.Eval` for t = 0..65535. */
+  evals?: Uint16Array;
+}
+
+/** V1.5 `Bytebeat.TryParse` / `Eval` / `Compact` for each formula. */
+export function refBytebeatV15(formulas: readonly string[]): RefBytebeat[] {
+  const dir = mkdtempSync(join(tmpdir(), 'funklang-bb-'));
+  const path = join(dir, 'formulas.json');
+  writeFileSync(path, JSON.stringify(formulas), 'utf8');
+  const buf = execFileSync(dotnetBin()!, [DLL, 'bytebeat', path], {
+    maxBuffer: 1024 * 1024 * 1024,
+    env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' },
+  });
+  const out: RefBytebeat[] = [];
+  let o = 0;
+  const str = (): string => { const n = buf.readInt32LE(o); o += 4; const s = buf.subarray(o, o + n).toString('utf8'); o += n; return s; };
+  for (let k = 0; k < formulas.length; k++) {
+    const ok = buf.readInt32LE(o) === 1; o += 4;
+    const text = str();
+    const compact = str();
+    if (ok) {
+      const evals = new Uint16Array(65536);
+      for (let t = 0; t < 65536; t++) evals[t] = buf.readUInt16LE(o + 2 * t);
+      o += 2 * 65536;
+      out.push({ ok, text, compact, evals });
+    } else out.push({ ok, text, compact });
+  }
+  return out;
 }

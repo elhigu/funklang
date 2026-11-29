@@ -9,6 +9,7 @@
 // init lines in Form1.cs.
 
 import type { Slot, SlotParamField } from '../patch/types';
+import { BYTEBEAT_EXAMPLES } from '../dsp/bytebeat';
 
 /**
  * `ParamKind` describes how a single editor control reads/writes one or two
@@ -24,7 +25,10 @@ export type ParamKind =
       display?: 'fractional' }
   | { kind: 'enum';         options: ReadonlyArray<{ value: number; label: string }>; label: string }
   | { kind: 'instr-ref';    label: string }
-  | { kind: 'sample-ref';   label: string };
+  | { kind: 'sample-ref';   label: string }
+  /** Read-only: the Sample Mixer's pattern number (+ what it plays). funklang has
+   *  no pattern editor, so it only shows what a loaded patch holds. */
+  | { kind: 'pattern-info'; label: string };
 
 export interface ParamDef {
   /** Slot field this control reads/writes the *value* into. */
@@ -49,6 +53,9 @@ export interface OpDef {
   description?: string;
   /** Picker disables this op when true; the engine still no-ops gracefully. */
   unsupported?: boolean;
+  /** Not offered in the op picker at all (the Sample Mixer: funklang cannot author
+   *  its patterns). A loaded slot of this op still renders and exports. */
+  notInPicker?: boolean;
   /**
    * Pulls a sample from ANOTHER instrument (clone, chordgen) — the source
    * instrument index lives in `slot.gain`. Drives the clone-dependency
@@ -459,26 +466,25 @@ export const OP_DEFS: ReadonlyArray<OpDef> = [
   },
 
   // ── 25: samplemixer (AmigaKlang V1.5) ─────────────────────
-  // Mixes a sequencer pattern (gainVal % 16, V1.5 Validation.MixerPattern) of
-  // EARLIER instruments into this one. Loads, saves and keeps its pattern, but
-  // renders silent until the op and the pattern sequencer are ported.
+  // Mixes pattern gainVal % 16 (V1.5 Validation.MixerPattern) of EARLIER
+  // instruments into this one (Renderer.samplemixer). funklang has no pattern
+  // sequencer (scope, 2026-11-29): the op is not offered in the picker; a loaded
+  // slot renders / exports and shows its pattern read-only.
   {
-    code: 25, name: 'samplemixer', category: 'cross',
-    description: 'Sample Mixer (AmigaKlang V1.5) — mixes a pattern of earlier instruments into this sample. NOT YET IMPLEMENTED in funklang: loads and saves, renders silent.',
-    unsupported: true,
+    code: 25, name: 'samplemixer', category: 'cross', notInPicker: true,
+    description: 'Sample Mixer (AmigaKlang V1.5) — mixes a pattern of the sequencer into this sample: 4 tracks, each note plays an instrument once (pitch relative to C-3, volume 00-40). Only instruments before this one can be used. funklang plays the patterns of a loaded patch but has no pattern editor.',
     params: [
-      { field: 'gainVal', type: { kind: 'const-int', min: 0, max: 15, label: 'pattern' } },
+      { field: 'gainVal', type: { kind: 'pattern-info', label: 'pattern' } },
     ],
   },
 
   // ── 26: bytebeat (AmigaKlang V1.5) ────────────────────────
   // A formula over the sample number t (kept in `slot.formula`, the .akp AKBB
-  // section); gain 0..128 or v1–v4 (V1.5 hScrollBarBytebeatGainValue). Loads and
-  // saves the formula, renders silent until the expression engine is ported.
+  // section; edited by the slot's formula box); gain 0..128 or v1–v4 (V1.5
+  // hScrollBarBytebeatGainValue). Renderer.generate case 26, src/dsp/bytebeat.ts.
   {
     code: 26, name: 'bytebeat', category: 'osc',
-    description: 'Bytebeat (AmigaKlang V1.5) — a formula over the sample number t makes the sound. NOT YET IMPLEMENTED in funklang: loads and saves (formula included), renders silent.',
-    unsupported: true,
+    description: 'Bytebeat (AmigaKlang V1.5) — experimental: a formula over the sample number t makes the sound, e.g. t*(t>>5|t>>8). The low byte of the result is the sample. Integers of 16 bit without sign (0-65535, overflow wraps).',
     params: [
       { field: 'gainVal', selector: 'gain',
         type: { kind: 'var-or-const', min: 0, max: 128, label: 'gain' } },
@@ -538,6 +544,7 @@ const INSERT_DEFAULTS: Record<number, Partial<Slot>> = {
   15: { freqVal: 16, val2Value: 16 },                   // sv_flt_n (gain byte=0 → LP)
   16: { gainVal: 64 },                                  // distortion
   19: { gainVal: 8 },                                   // sample_hold (step)
+  26: { gainVal: 128, formula: BYTEBEAT_EXAMPLES[0]! },  // bytebeat (V1.5 BytebeatDefaults)
 };
 
 /** Apply factory defaults for the given op on top of `base`. */
@@ -565,6 +572,14 @@ export function resetSlotForOp(slot: Slot, newOpCode: number): Slot {
     if (!keep.has(f)) {
       (next[f] as number) = 0;
     }
+  }
+  // V1.5 ClearSlot clears the formula; a new bytebeat gets BytebeatDefaults
+  // (first example, gain 128 — and no variable gain: `gain` may hold another
+  // op's source index, which bytebeat would read as v1–v4).
+  if (newOpCode === 26) {
+    if (slot.fn !== 26) { next.gain = 0; next.gainVal = 128; next.formula = BYTEBEAT_EXAMPLES[0]!; }
+  } else {
+    delete next.formula;
   }
   return next;
 }

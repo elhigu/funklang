@@ -6,6 +6,7 @@
 // all client-side. Presentation only; pattern follows size-breakdown-modal.ts.
 import type { Patch } from '../patch/types';
 import { emitAkGenerate } from '../asm/akgen';
+import { patchSlotErrors } from '../patch/validation';
 import { emitMod } from '../codegen/mod';
 import { assembleBin } from '../asm/assemble-bin';
 import { fmtBytes } from './format';
@@ -38,7 +39,13 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
   overlay.addEventListener('click', (ev) => { if (ev.target === overlay) close(); });
 
   const open = (patch: Patch): void => {
-    const asm = emitAkGenerate(patch);
+    // V1.5 CanExport: no asm / bin while an instrument has an error ("Error in instruments").
+    const errors = patchSlotErrors(patch);
+    let asm = '';
+    let failure = errors.length > 0 ? `Error in instruments:\n${errors.join('\n')}` : '';
+    if (!failure) {
+      try { asm = emitAkGenerate(patch); } catch (e) { failure = (e as Error).message; }
+    }
     overlay.innerHTML = `
       <div class="size-breakdown-inner code-export-inner" role="document">
         <header><h2>EXPORT CODE</h2><button id="code-export-close" aria-label="Close">✕</button></header>
@@ -58,9 +65,11 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
           <pre class="code-export-pre" id="code-export-asm"></pre>
         </section>
       </div>`;
-    (overlay.querySelector('#code-export-asm') as HTMLElement).textContent = asm;
+    (overlay.querySelector('#code-export-asm') as HTMLElement).textContent = failure || asm;
     (overlay.querySelector('#code-export-close') as HTMLButtonElement).addEventListener('click', close);
-    (overlay.querySelector('#dl-asm') as HTMLButtonElement).addEventListener('click', () => download('exemusic.asm', asm, 'text/plain'));
+    const asmBtn = overlay.querySelector('#dl-asm') as HTMLButtonElement;
+    if (failure) asmBtn.disabled = true;
+    else asmBtn.addEventListener('click', () => download('exemusic.asm', asm, 'text/plain'));
     // .mod is built on demand (renders all 31 instruments) so the modal opens fast.
     (overlay.querySelector('#dl-mod') as HTMLButtonElement).addEventListener('click', () => download('exemusic.mod', emitMod(patch), 'application/octet-stream'));
     overlay.classList.remove('hidden');
@@ -68,6 +77,7 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
     // Assemble async (loads vasm-WASM); fill in exact size + enable .bin download.
     const sizeEl = overlay.querySelector('#code-export-size') as HTMLElement;
     const binBtn = overlay.querySelector('#dl-bin') as HTMLButtonElement;
+    if (failure) { sizeEl.textContent = 'not available (fix the red instruments)'; return; }
     void assembleBin(patch, { format: 'bin' }).then((r) => {
       if (!isOpen()) return;
       if (r.ok) {

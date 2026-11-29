@@ -22,9 +22,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **12 import slots**, like V1.5: the imported-sample op can play slots 9–12, and
   the exported `.asm` / `.bin` handles more than 8 external samples (identical to
   Aklang2Asm 1.23).
-- The V1.5 **samplemixer** and **bytebeat** ops appear in the op picker greyed
-  out: patches that use them keep their data, but those slots are silent until
-  the ops are ported. An import flagged ADPCM plays its 8-bit original for now.
+- **Bytebeat** (AmigaKlang V1.5 op): a formula over the sample number t makes
+  the sound. Formula box with V1.5's examples and error line; the audio, the
+  dan-script and the exported `.asm` / `.bin` are identical to V1.5 / Aklang2Asm
+  1.23. A formula that doesn't parse is silent and flags the instrument red.
+- **Sample Mixer** (AmigaKlang V1.5 op) **playback**: a V1.5 patch's mixer slots
+  render and export exactly like V1.5 (bit-exact audio, identical `.asm` /
+  `.bin`). There is no pattern editor, so the op isn't offered in the picker; a
+  mixer slot shows its pattern read-only, turns red when its pattern names an
+  instrument that isn't rendered before it, and its pattern follows instruments
+  you reorder. An import flagged ADPCM plays its 8-bit original for now.
+- Like V1.5, **EXPORT refuses the `.asm` / `.bin`** while a bytebeat formula
+  doesn't parse or a mixer names a later instrument, and lists the errors.
 
 ### Changed
 - **funklang now mirrors AmigaKlang V1.5** (October 2026) and its generator

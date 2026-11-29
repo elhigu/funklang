@@ -38,7 +38,8 @@ export class PatchModel {
     const instr = this.instr(instrIdx);
     const slot = instr.slots[slotIdx];
     if (!slot) throw new RangeError(`slot index out of range: ${slotIdx}`);
-    slot[key] = value;
+    if (value === undefined) delete slot[key]; // an optional field (formula) cleared
+    else slot[key] = value;
     if (key === 'fn' && value === 22) this.defaultLoop(instr);
     // Changing `fn` is structural — the slot's whole param schema changes,
     // so the UI needs to rebuild the row (new knobs, new labels) rather
@@ -147,6 +148,12 @@ export class PatchModel {
    * to 0 — the sidebar's existing invalid-state styling surfaces this
    * as a warning.
    *
+   * Sample Mixer patterns name instruments too (1-based, 0 = none): every
+   * non-zero cell follows its instrument through the same map. AmigaKlang V1.5
+   * has no instrument reorder, so this is funklang's rule; a pattern is shared by
+   * every mixer that plays it, so its numbers are never reset — a mixer whose
+   * pattern now names a later instrument turns red (validation) instead.
+   *
    * Emits ONE structure event for the whole reorder.
    */
   moveInstrument(from: number, to: number): void {
@@ -168,6 +175,13 @@ export class PatchModel {
         if (!isCrossInstrumentOp(slot.fn)) continue;
         const newSrc = remap.get(slot.gain) ?? slot.gain;
         slot.gain = (newSrc < i) ? newSrc : 0;
+      }
+    }
+    for (const pattern of this.patch.patterns ?? []) {
+      for (const row of pattern.rows) {
+        for (const cell of row) {
+          if (cell.instrument > 0 && cell.instrument <= n) cell.instrument = (remap.get(cell.instrument - 1) ?? cell.instrument - 1) + 1;
+        }
       }
     }
     this.events.emit({ instrIdx: to, kind: 'structure' });

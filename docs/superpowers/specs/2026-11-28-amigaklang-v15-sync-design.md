@@ -49,6 +49,13 @@ features, which do not change synth functionality, are ok to have."*
 - **Vocoder stays unsupported**, per the user's earlier rule (klang-behavior.md,
   2026-05-29). V1.5 still has it; it remains loadable and no-op, as today.
 - Supporting both V1.00 and V1.5 behaviour side by side. No version switch.
+- **No pattern sequencer editor** (user, 2026-11-29: "no need to implement the
+  sequencer"). Patterns load/save losslessly and the Sample Mixer *plays* them, but
+  funklang offers no way to author patterns, so the Sample Mixer op is not offered in
+  the op picker (an existing one shows and works).
+- **No Amiga `.exe` / test-exe builder and no bundled emulator** (user, 2026-11-29:
+  running a downloaded file on an Amiga happens outside funklang). For by-ear
+  verification funklang exports a **test `.mod`** instead (Phase 5).
 
 ## Anti-goals
 
@@ -204,7 +211,7 @@ reviewed as part of the PR.
   after load → save. Old V1.00 files are still byte-identical, since no section
   is written for default data.
 
-### 3. New ops: Bytebeat (26), then Sample Mixer (25) with the sequencer
+### 3. New ops: Bytebeat (26), then Sample Mixer (25) playback (no sequencer editor)
 - **`op-metadata` entries:** add both ops with their params and the editor
   rules from `Validation.cs`. The mixer may only use earlier instruments and is
   not allowed in instrument 1; a bytebeat formula must parse. Add the
@@ -220,9 +227,10 @@ reviewed as part of the PR.
 - **Sample Mixer:**
   - DSP per `Renderer.cs` / `Sequencer.cs`, and the akgen `SampleMixer`.
   - The dan-script `samplemixer(...)` line per `ExeCreator.BuildScript`.
-  - **A pattern sequencer UI:** 16 patterns × 4 tracks × 16 rows, each cell
-    note / instrument / volume 00–40; speed 01–1F; keyboard entry. The mixer's
-    pattern picker, "Fit length", and red marking of later instruments.
+  - **No pattern sequencer UI** (scope change 2026-11-29). The mixer renders and
+    exports the patterns already in a loaded patch; the op is not offered in the
+    picker. Its slot shows its pattern number read-only. Instrument reordering
+    re-points pattern instrument references the way V1.5 does.
 
 ### 4. Imports: the import screen and ADPCM
 - 12 import slots: load WAV (PCM 8–32-bit or float, mono or stereo mixed down,
@@ -246,6 +254,13 @@ reviewed as part of the PR.
   phase-0 export's bytes differ from upstream's new module, upstream wins.
 - **Byte-exact checks:** the WAV, XM and `.mod` writers are byte-exact against
   the Core DLL harness (extra harness modes). *(builder's call)*
+- **Test `.mod`** (funklang extra, 2026-11-29): EXPORT → "test .mod" — every
+  non-empty instrument baked into its sample slot (as the `.mod` export), plus
+  patterns that play the instruments one by one at C-3 (speed 1, 20 ms rows):
+  each plays once, a looped one then plays its loop twice before a C00 volume
+  cut, then 0.5 s of silence. Any tracker plays funklang's rendered samples;
+  the original AmigaKlang's "Export Amiga Exe" with this `.mod` makes the Amiga
+  render the samples itself and play the same sequence, for by-ear comparison.
 - **16-bit UNZ asm** (`-unz`, `exemusic16.asm`) and **Archimedes ARM asm**
   (`-arm`, `arcmusic.asm`). Both are byte-exact ports with oracle fixtures.
   These are text exports in the EXPORT panel; ARM has no assembler or `.bin`

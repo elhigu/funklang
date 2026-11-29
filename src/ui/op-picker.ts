@@ -32,6 +32,7 @@ const CATEGORY_ORDER: OpDef['category'][] = [
 function groupedDefs(): Array<{ title: string; defs: OpDef[] }> {
   const groups = new Map<OpDef['category'], OpDef[]>();
   for (const def of OP_DEFS) {
+    if (def.notInPicker) continue;
     const arr = groups.get(def.category) ?? [];
     arr.push(def);
     groups.set(def.category, arr);

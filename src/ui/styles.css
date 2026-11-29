@@ -894,6 +894,23 @@
     background-position: right 6px center;
   }
   .param-ref-select { max-width: 220px; }
+  /* Bytebeat formula editor (AmigaKlang V1.5): text box + examples, error line. */
+  .param-formula { align-items: flex-start; }
+  .bytebeat-box { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+  .bytebeat-line { display: flex; gap: 6px; min-width: 0; }
+  .bytebeat-formula {
+    flex: 1; min-width: 0;
+    background: var(--bg-2); color: var(--amber);
+    border: 1px solid var(--grid);
+    font-family: 'IBM Plex Mono', monospace; font-size: 12px;
+    padding: 3px 6px; outline: none;
+  }
+  .bytebeat-formula:focus { border-color: var(--amber); }
+  .bytebeat-formula.bytebeat-bad { color: var(--red); border-color: var(--red); }
+  .bytebeat-examples { max-width: 120px; }
+  .bytebeat-error, .slot-error { color: var(--red); font-size: 12px; white-space: normal; }
+  .bytebeat-error:empty { display: none; }
+  .mixer-pattern { color: var(--fg-0); font-family: 'IBM Plex Mono', monospace; font-size: 12px; white-space: normal; }
   .param-var-select option,
   .param-mode-select option,
   .param-enum-select option,
