@@ -1,7 +1,7 @@
 // DSP engine types. See funklang/docs/dsp-reference.md for the ground-truth
 // semantics this engine reproduces bit-exact against AmigaKlang V1.5.
 
-import type { Slot } from '../patch/types';
+import type { Slot, Pattern } from '../patch/types';
 
 export interface RenderResult {
   /** v1 per tick (full 16 bit), length = sampleLength. */
@@ -78,6 +78,15 @@ export interface OpState {
   // bytebeat (op 26): each slot's parsed formula (V1.5 `PrepareFormulas`), null
   // when the slot is no bytebeat or its formula does not parse (silent).
   bytebeat: Array<((t: number) => number) | null>;
+
+  // samplemixer (op 25): the patch's patterns, this instrument's index, the 8-bit
+  // results of the instruments rendered before it (index → bytes, length =
+  // sampleLength; null when empty), and the per-slot × 4-track mixer state
+  // (V1.5 `Dsp.mixsrc/mixpos/mixstep/mixvol/mixlast`, reset per instrument).
+  patterns: ReadonlyArray<Pattern>;
+  instrIdx: number;
+  mixSources: ReadonlyArray<Int8Array | null>;
+  mixer: { src: Int32Array; pos: Float64Array; step: Int32Array; vol: Int32Array; last: Int32Array };
 
   // Imported-sample data, indexed 0..7. Engine copies a reference from
   // the enclosing patch before the per-tick loop so imported_sample (op

@@ -58,6 +58,18 @@ export function newOpState(): OpState {
     cloneBuffers: new Map<number, Int8Array>(),
     // clone: per-slot 16.16 playback position (V1.5 `Dsp.clonepos`, long[16]).
     clonepos: new Float64Array(N_SLOTS_MAX),
+    // samplemixer: filled in by the engine (patterns / instrument / sources);
+    // V1.5 `Dsp.ResetMixer` — every track starts stopped (src −1).
+    patterns: [],
+    instrIdx: 0,
+    mixSources: [],
+    mixer: {
+      src: new Int32Array(N_SLOTS_MAX * 4).fill(-1),
+      pos: new Float64Array(N_SLOTS_MAX * 4),
+      step: new Int32Array(N_SLOTS_MAX * 4),
+      vol: new Int32Array(N_SLOTS_MAX * 4),
+      last: new Int32Array(N_SLOTS_MAX * 4),
+    },
     // Engine fills in each bytebeat slot's compiled formula.
     bytebeat: [],
     // Engine fills with reference to patch.importedSamples for op 20.

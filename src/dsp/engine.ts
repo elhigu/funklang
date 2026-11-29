@@ -16,7 +16,9 @@
 //   - clone / chordgen read the bytes of an instrument rendered EARLIER in the
 //     pass; a clone of the instrument itself reads the samples already written
 //     this pass (feedback); a LATER source reads silence (a fresh renderer's
-//     zeroed buffer).
+//     zeroed buffer);
+//   - the Sample Mixer (25) plays the bytes of EARLIER instruments only; its
+//     pattern (gainval % 16) names them.
 //
 // `renderPatch` implements that pass with a per-instrument cache: an instrument
 // is re-rendered only when its own content, the results it reads, or the part
@@ -28,6 +30,7 @@ import { newOpState, cmbRowsFor, N_CMB_ROWS, N_DLY_ROWS } from './state';
 import { applyLoopGen, shouldRunLoopGen } from './ops/loop_gen';
 import type { RenderResult, OpFn } from './types';
 import { tryParseBytebeat, compileBytebeat } from './bytebeat';
+import { mixerPattern } from './sequencer';
 
 const NOISE_SEED: readonly [number, number, number] = [0x67452301 | 0, 0xefcdab89 | 0, 0];
 
@@ -86,7 +89,20 @@ function cacheKey(patch: Patch, idx: number, ins: Instrument, touch: Touch, carr
   results: ReadonlyArray<RenderResult | null>): string {
   const deps: number[] = [];
   const imports: number[] = [];
+  const mix: unknown[] = [];
   for (const s of ins.slots) {
+    if (s.fn === 25) {
+      // The mixer reads its pattern and the results of the earlier instruments it names.
+      const pattern = patch.patterns[mixerPattern(s.gainVal)];
+      mix.push(pattern ?? null);
+      const named = new Set<number>();
+      for (const row of pattern?.rows ?? []) for (const c of row) if (c.instrument > 0) named.add(c.instrument - 1);
+      for (const src of [...named].sort((a, b) => a - b)) {
+        if (src >= idx) continue;
+        const r = results[src];
+        mix.push(src, r ? idOf(r) : 0, patch.instruments[src]?.sampleLength ?? 0);
+      }
+    }
     if (s.fn === 17 || s.fn === 18) {
       const src = s.gain;
       const r = src < idx ? results[src] : null;
@@ -101,7 +117,7 @@ function cacheKey(patch: Patch, idx: number, ins: Instrument, touch: Touch, carr
     touch.dci.map((r) => carried.dci[r]).join(','),
     touch.cfi.map((r) => carried.cfi[r]).join(','),
   ].join('|');
-  return JSON.stringify([ins.sampleLength, ins.loopOffset, ins.loopLength, ins.slots, deps, imports, carriedIn]);
+  return JSON.stringify([ins.sampleLength, ins.loopOffset, ins.loopLength, ins.slots, deps, imports, mix, carriedIn]);
 }
 
 function renderOne(patch: Patch, idx: number, ins: Instrument, carried: Carried,
@@ -132,6 +148,13 @@ function renderOne(patch: Patch, idx: number, ins: Instrument, carried: Carried,
     const prev = src >= 0 && src < idx ? results[src] : null;
     state.cloneBuffers.set(src, prev ? prev.bytes
       : new Int8Array(Math.max(0, patch.instruments[src]?.sampleLength ?? 0)));
+  }
+
+  // Sample Mixer: the patterns and the 8-bit results of the earlier instruments.
+  if (ins.slots.some((s) => s.fn === 25)) {
+    state.patterns = patch.patterns;
+    state.instrIdx = idx;
+    state.mixSources = Array.from({ length: idx }, (_, k) => results[k]?.bytes ?? null);
   }
 
   // V1.5 `PrepareFormulas`: parse each bytebeat slot's formula once.
