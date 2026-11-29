@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **AmigaKlang V1.5 `.akp` / `.aki` files load and save intact.** The V1.5
+  sections — Sample Mixer patterns, import slots 9–12 and their ADPCM flags,
+  bytebeat formulas and the Amiga exe text — are read and written exactly as
+  V1.5 does (only when needed, so V1.00 files are unchanged). A V1.5 `.aki` with
+  bytebeat formulas imports and exports with them. Files from a newer AmigaKlang
+  (or with unknown data) are refused with V1.5's message instead of being
+  half-loaded.
+- **12 import slots**, like V1.5: the imported-sample op can play slots 9–12, and
+  the exported `.asm` / `.bin` handles more than 8 external samples (identical to
+  Aklang2Asm 1.23).
+- The V1.5 **samplemixer** and **bytebeat** ops appear in the op picker greyed
+  out: patches that use them keep their data, but those slots are silent until
+  the ops are ported. An import flagged ADPCM plays its 8-bit original for now.
+
 ### Changed
 - **funklang now mirrors AmigaKlang V1.5** (October 2026) and its generator
   **Aklang2Asm 1.23**. The audio is bit-exact with the V1.5 renderer and the
