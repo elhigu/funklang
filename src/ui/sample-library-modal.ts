@@ -534,7 +534,11 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
   });
 
   // ── drag a sample to another slot (pointer events: mouse and touch, from the ⠿ handle) ──
-  let drag: { from: number; pointerId: number; over: number | null } | null = null;
+  // A drag starts on the ⠿ handle (mouse or finger), or anywhere on a full row
+  // with a mouse once it moves a few pixels (a plain click still selects). A
+  // finger on the row itself scrolls the list instead.
+  const DRAG_SLOP_PX = 4;
+  let drag: { from: number; pointerId: number; over: number | null; active: boolean; x: number; y: number } | null = null;
   let dragJustEnded = false;
   const rowAt = (x: number, y: number): number | null => {
     const el = document.elementFromPoint?.(x, y) as HTMLElement | null;
@@ -546,19 +550,29 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     if (k !== null && drag && k !== drag.from) rowsEl.querySelector(`tr[data-slot="${k}"]`)?.classList.add('smp-drop');
   };
   rowsEl.addEventListener('pointerdown', (e) => {
-    const h = (e.target as HTMLElement).closest('.smp-drag') as HTMLElement | null;
-    if (!h || e.button > 0) return;
-    const k = Number((h.closest('tr[data-slot]') as HTMLElement).dataset['slot']);
+    const t = e.target as HTMLElement;
+    if (e.button > 0 || drag) return;
+    const handle = !!t.closest('.smp-drag');
+    if (!handle && (e.pointerType !== 'mouse' || t.closest('button, input'))) return;
+    const tr = t.closest('tr[data-slot]') as HTMLElement | null;
+    if (!tr) return;
+    const k = Number(tr.dataset['slot']);
     if (imp(k).data.length === 0) return;
-    e.preventDefault();
-    drag = { from: k, pointerId: e.pointerId, over: null };
-    rowsEl.querySelector(`tr[data-slot="${k}"]`)?.classList.add('smp-dragging');
+    if (handle) e.preventDefault();
+    drag = { from: k, pointerId: e.pointerId, over: null, active: handle, x: e.clientX, y: e.clientY };
+    if (handle) tr.classList.add('smp-dragging');
     document.addEventListener('pointermove', onDragMove);
     document.addEventListener('pointerup', onDragEnd);
     document.addEventListener('pointercancel', onDragCancel);
   });
   const onDragMove = (e: PointerEvent): void => {
     if (!drag || e.pointerId !== drag.pointerId) return;
+    if (!drag.active) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < DRAG_SLOP_PX) return;
+      drag.active = true;
+      window.getSelection?.()?.removeAllRanges();
+      rowsEl.querySelector(`tr[data-slot="${drag.from}"]`)?.classList.add('smp-dragging');
+    }
     drag.over = rowAt(e.clientX, e.clientY);
     markOver(drag.over);
     // Near the list's top / bottom edge the list scrolls, so every slot is reachable.
@@ -577,6 +591,7 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
   const onDragCancel = (e: PointerEvent): void => { if (drag && e.pointerId === drag.pointerId) stopDrag(); };
   const onDragEnd = (e: PointerEvent): void => {
     if (!drag || e.pointerId !== drag.pointerId) return;
+    if (!drag.active) { stopDrag(); return; } // a plain click: the click handler selects
     const from = drag.from;
     const to = rowAt(e.clientX, e.clientY) ?? drag.over;
     stopDrag();

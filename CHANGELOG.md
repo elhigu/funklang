@@ -45,7 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the original audio is in memory. A slot from a patch file shows its stored data
   (channel and rate hidden): select a part and ✂ TRIM cuts the slot to it. ▶ /
   Space play the slot as the Amiga will, at the popup's own note. Drag a slot by
-  its ⠿ handle to move or swap it; imported ops follow. The imported-sample op is
+  its ⠿ handle (with a mouse, the whole row) to move or swap it; imported ops follow. The imported-sample op is
   now available in the op picker.
 - **ADPCM imports** (AmigaKlang V1.5): an import slot flagged ADPCM plays its
   4-bit ADPCM-decoded sound, bit-exact with V1.5, and the exported `.asm` /

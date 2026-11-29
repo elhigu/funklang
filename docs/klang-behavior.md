@@ -248,7 +248,8 @@ Derived:
   list scrolls to keep it in view; a finger still scrolls the list.
   *"when slot is selected it should also play it back"*: a click or wheel step
   that selects a slot plays it (at the popup's note); an empty slot is silent.
-- **Drag** a slot's ⠿ handle onto another slot: the two swap (a move when the
+- **Drag** a slot's ⠿ handle (with a mouse, anywhere on the row — *"I did hope
+  dragndrop would allow reorganize"*) onto another slot: the two swap (a move when the
   target is empty); every imported op (fn 20, slot index in `gain`) is remapped so
   the patch renders bit-identically; a sample still named after its old slot's
   default (`Sample_<n>`) takes the new slot's default. One undo step. funklang's

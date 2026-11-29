@@ -97,6 +97,15 @@ for (const vp of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'phone'
     await expect(page.locator('#smp-rows tr[data-slot="3"]')).toContainText('tone');
     await expect(page.locator('#smp-rows tr[data-slot="0"]')).toContainText('(empty)');
     await expect(page.locator('#smp-rows tr[data-slot="3"]')).toHaveClass(/smp-selected/);
+    // With a mouse the row itself drags too: slot 4 back to slot 2 by its name.
+    const name = (await page.locator('#smp-rows tr[data-slot="3"] .smp-name').boundingBox())!;
+    const back = (await page.locator('#smp-rows tr[data-slot="1"]').boundingBox())!;
+    await page.mouse.move(name.x + 10, name.y + name.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(name.x + 10, back.y + back.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect(page.locator('#smp-rows tr[data-slot="1"]')).toContainText('tone');
+    await expect(page.locator('#smp-rows tr[data-slot="3"]')).toContainText('(empty)');
   });
 }
 
@@ -139,6 +148,18 @@ for (const vp of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'phone'
     await expect(page.locator('#smp-rows tr.smp-selected')).toHaveAttribute('data-slot', '9');
   });
 }
+
+test('SAMPLES: the sticky list header is opaque (rows scrolled under it do not show through)', async ({ page }) => {
+  await openSamples(page);
+  const th = page.locator('#smp-list thead th').first();
+  const st = await th.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { opacity: cs.opacity, bg: cs.backgroundColor, pos: cs.position };
+  });
+  expect(st.pos).toBe('sticky');
+  expect(st.opacity).toBe('1');
+  expect(st.bg).toMatch(/^rgb\(/); // a solid colour, not rgba / transparent
+});
 
 test('SAMPLES: a finger on the rate knob opens the touch tuner; Esc closes only the tuner (phone)', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

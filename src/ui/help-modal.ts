@@ -102,7 +102,7 @@ export function helpOverlayHtml(): string {
               <tr><td>rate</td><td>A slider like the op knobs: the rate the sample is stored at, from 2000 Hz up to the file's own rate (or 16574). <strong>16574 Hz</strong> plays it at its original pitch at C-3; a lower rate takes fewer bytes, loses highs and plays faster / higher</td></tr>
               <tr><td>Trim</td><td>Drag the start and end handles of the band in the wave view (one finger on a phone; two fingers zoom / pan; the wheel zooms), or use the start / end sliders. The selection is at least 2 samples, always even, and at most what the budget leaves for this slot (other slots count; ADPCM counts half; max. 65535) — the handles stop there</td></tr>
               <tr><td><kbd>Space</kbd> / ▶</td><td>Play the slot as the Amiga will (8-bit at the chosen rate, ADPCM-decoded when on) at the popup's <strong>note</strong> (default C-3; the top bar's NOTE doesn't apply here)</td></tr>
-              <tr><td>⠿ drag</td><td>Drag a slot by its ⠿ handle onto another slot to move it there (mouse or finger); a full slot swaps places. Imported ops follow, so the patch sounds the same; one undo step. <kbd>Esc</kbd> closes the popup</td></tr>
+              <tr><td>Drag a slot</td><td>Drag a slot onto another slot to move it there: with a mouse grab the row anywhere, with a finger use its ⠿ handle (a finger on the row scrolls the list); a full slot swaps places. Imported ops follow, so the patch sounds the same; one undo step. <kbd>Esc</kbd> closes the popup</td></tr>
             </tbody></table>
 
             <h3>Size &amp; EXPORT</h3>

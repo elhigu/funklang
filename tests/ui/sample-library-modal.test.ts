@@ -434,10 +434,11 @@ describe('SAMPLES popup — selecting a slot loads it into the editor', () => {
 });
 
 describe('SAMPLES popup — drag a sample to another slot', () => {
-  const ptr = (type: string, x: number, y: number): Event => {
+  const ptr = (type: string, x: number, y: number, pointerType = 'touch'): Event => {
     const Ctor = (globalThis as unknown as { PointerEvent?: typeof MouseEvent }).PointerEvent ?? MouseEvent;
     const e = new Ctor(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
     if (!('pointerId' in e) || (e as PointerEvent).pointerId === undefined) Object.defineProperty(e, 'pointerId', { value: 7 });
+    Object.defineProperty(e, 'pointerType', { value: pointerType });
     return e;
   };
   /** Drag slot `a`'s ⠿ handle and drop it on slot `b` (elementFromPoint stubbed: jsdom has no layout). */
@@ -468,6 +469,38 @@ describe('SAMPLES popup — drag a sample to another slot', () => {
     s.history.undo();
     expect(s.model.patch.importedSamples[0]!.name).toBe('one');
     expect(s.model.patch.instruments[0]!.slots[0]!.gain).toBe(0);
+  });
+
+  it('with a mouse the whole row drags (past a few pixels); a plain click still just selects', async () => {
+    const p = emptyPatch();
+    p.importedSamples[5] = { name: 'hat', data: Int8Array.of(1, 2, 3, 4), adpcm: false };
+    p.importedSamples[8] = { name: 'kick', data: Int8Array.of(5, 6), adpcm: false };
+    const s = setup(p);
+    const target = s.row(2).querySelector('.smp-name') as HTMLElement;
+    (document as unknown as { elementFromPoint: (x: number, y: number) => Element | null }).elementFromPoint = () => target;
+    // a click without movement: no move
+    (s.row(8).querySelector('.smp-name') as HTMLElement).dispatchEvent(ptr('pointerdown', 10, 10, 'mouse'));
+    document.dispatchEvent(ptr('pointerup', 10, 11, 'mouse'));
+    expect(s.model.patch.importedSamples[8]!.name).toBe('kick');
+    // a drag from the row's name: moves slot 6 (index 5) to the empty slot 3 (index 2)
+    (s.row(5).querySelector('.smp-name') as HTMLElement).dispatchEvent(ptr('pointerdown', 10, 10, 'mouse'));
+    document.dispatchEvent(ptr('pointermove', 10, 40, 'mouse'));
+    expect(s.row(2).classList.contains('smp-drop')).toBe(true);
+    document.dispatchEvent(ptr('pointerup', 10, 40, 'mouse'));
+    expect(s.model.patch.importedSamples[2]!.name).toBe('hat');
+    expect(s.model.patch.importedSamples[5]!.data.length).toBe(0);
+  });
+
+  it('a finger on the row (not the handle) does not drag, so the list still scrolls', async () => {
+    const p = emptyPatch();
+    p.importedSamples[5] = { name: 'hat', data: Int8Array.of(1, 2, 3, 4), adpcm: false };
+    const s = setup(p);
+    const target = s.row(2).querySelector('.smp-name') as HTMLElement;
+    (document as unknown as { elementFromPoint: (x: number, y: number) => Element | null }).elementFromPoint = () => target;
+    (s.row(5).querySelector('.smp-name') as HTMLElement).dispatchEvent(ptr('pointerdown', 10, 10, 'touch'));
+    document.dispatchEvent(ptr('pointermove', 10, 40, 'touch'));
+    document.dispatchEvent(ptr('pointerup', 10, 40, 'touch'));
+    expect(s.model.patch.importedSamples[5]!.name).toBe('hat');
   });
 
   it('a drop on an empty slot is a move; an empty slot has no handle', async () => {
