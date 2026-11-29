@@ -1,25 +1,41 @@
 // src/ui/sample-library-modal.ts
 //
 // The SAMPLES popup (top menu): the sample library for the patch's 12 import
-// slots (AmigaKlang V1.5). Lists every slot (name, length, ADPCM, stored bytes,
-// the 32767-byte budget), and imports a new sample into the selected slot:
-// load any audio the browser can decode (or a WAV / RAW, read like V1.5), pick the
-// channel and the target rate, trim it in the wave view (handles stop at 2 samples
-// and at what the budget leaves, ADPCM counting half), ▶ / Space plays the trimmed
-// range as the Amiga will (8-bit at the C-3 rate, ADPCM-decoded when ADPCM is on),
-// and Save writes it to the slot. Follows the EXPORT / ABOUT modal pattern
-// (overlay appended to root, `.hidden` toggle, ✕ / click-outside / Esc to close).
-// The pipeline itself is in sample-import.ts.
+// slots (AmigaKlang V1.5). The slot list (name, length, ADPCM, stored bytes, the
+// 32767-byte budget) sits above one editor for the selected slot:
+//
+//   - LOAD writes the file into the selected slot at once (mixed channels, the
+//     C-3 rate, all of it clamped to the budget; the first empty slot when none
+//     is selected). One undo step.
+//   - every edit — channel, the rate knob, the trim (wave-view handles or the
+//     start / end knobs), ADPCM, the name — writes the slot live; one undo step
+//     per gesture (the knob / drag seals it on release).
+//   - selecting a slot loads it into the editor: from the original audio while
+//     this session still has it (sample-session.ts), else the slot's stored data,
+//     which can be trimmed but not re-converted (channel and rate disabled).
+//   - ▶ / Space play the slot as the Amiga will (ADPCM-decoded when on) at the
+//     note picked in the popup's own note select (default C-3).
+//
+// Follows the EXPORT / ABOUT modal pattern (overlay appended to root, `.hidden`
+// toggle, ✕ / click-outside / Esc to close). The pipeline is in sample-import.ts.
 import type { PatchModel } from '../patch/model';
 import { N_IMPORTS } from '../patch/types';
 import { IMPORT_BUDGET, maxImportLength, storedImportLength, totalStoredImportLength } from '../patch/queries';
-import { adpcmPackedLength, adpcmRoundTrip, importPlaybackData } from '../dsp/adpcm';
-import { BASE_RATE } from '../dsp/sequencer';
+import { adpcmPackedLength, importPlaybackData } from '../dsp/adpcm';
 import { makeWaveViewer, type WaveViewer } from './wave-viewer';
+import { makeKnob, type Knob } from './knob';
+import { makeNoteSelect } from './note-select';
+import { DEFAULT_NOTE, noteRateHz } from './note-table';
+import { openTouchTuner } from './touch-tuner';
+import type { TunableParam } from './param-list';
+import type { ImportedSample, Slot } from '../patch/types';
 import {
-  type AudioDecoder, type ChannelMode, type DecodedAudio, type Trim,
-  c3Speed, clampTrim, convertSample, decodeAudioFile, defaultTrim, maxTargetRate, MIN_TARGET_RATE, DEFAULT_TARGET_RATE,
+  type AudioDecoder, type ChannelMode, type DecodedAudio,
+  clampTrim, decodeAudioFile, maxTargetRate, MIN_TARGET_RATE, DEFAULT_TARGET_RATE,
 } from './sample-import';
+import {
+  SampleSession, type SlotEdit, clampedTo, fileEdit, trimmedData, withChannel, withRate, withTrim,
+} from './sample-session';
 
 export interface SampleLibraryModal {
   open(): void;
@@ -31,6 +47,8 @@ export interface SampleLibraryDeps {
   model: PatchModel;
   /** Play a 16-bit buffer at a rate (the app's Player). */
   play: (sample: Int16Array, rate: number) => void;
+  /** Seal the current undo step (one gesture = one undo; the app's history). */
+  sealUndo?: (() => void) | undefined;
   /** Override the browser decoder (tests). */
   decode?: AudioDecoder | undefined;
 }
@@ -43,17 +61,7 @@ const toInt16 = (b: Int8Array): Int16Array => {
   return out;
 };
 
-/** The pending import: the decoded file and the user's choices. */
-interface Pending {
-  fileName: string;
-  audio: DecodedAudio;
-  channel: ChannelMode;
-  rate: number;
-  adpcm: boolean;
-  /** 8-bit at `rate` for `channel` (the whole file). */
-  data: Int8Array;
-  trim: Trim | null;
-}
+const NO_SOURCE_HINT = 'load the original audio to change';
 
 function bodyHtml(): string {
   return `
@@ -62,46 +70,46 @@ function bodyHtml(): string {
       <section>
         <div id="smp-list" class="smp-list">
           <table class="smp-table">
-            <thead><tr><th>#</th><th>name</th><th class="num">length</th><th>ADPCM</th><th class="num">bytes</th><th></th></tr></thead>
+            <thead><tr><th></th><th>#</th><th>name</th><th class="num">length</th><th>ADPCM</th><th class="num">bytes</th><th></th></tr></thead>
             <tbody id="smp-rows"></tbody>
           </table>
         </div>
         <div class="smp-budget-row">import budget: <strong id="smp-budget"></strong> <span class="size-dim">bytes (ADPCM counts half)</span></div>
       </section>
-      <section class="smp-load-row">
-        <label class="smp-load-btn" title="WAV, MP3, OGG, FLAC, M4A … (anything this browser can decode) or RAW (8-bit signed)">
-          LOAD SOUND…<input id="smp-file" type="file" accept="audio/*,.wav,.raw,.mp3,.ogg,.oga,.flac,.m4a,.aac,.aif,.aiff,.opus,.webm">
-        </label>
-        <span>into slot <strong id="smp-target-label">1</strong>:</span>
-        <span id="smp-source" class="size-dim">nothing loaded</span>
-      </section>
-      <div id="smp-error" class="smp-error" role="alert"></div>
-      <section id="smp-editor" class="smp-editor hidden">
+      <section class="smp-editor">
+        <div class="smp-load-row">
+          <label class="smp-load-btn" title="WAV, MP3, OGG, FLAC, M4A … (anything this browser can decode) or RAW (8-bit signed). Written to the slot at once">
+            LOAD…<input id="smp-file" type="file" accept="audio/*,.wav,.raw,.mp3,.ogg,.oga,.flac,.m4a,.aac,.aif,.aiff,.opus,.webm">
+          </label>
+          <span>slot <strong id="smp-target">1</strong></span>
+          <span id="smp-source" class="size-dim"></span>
+        </div>
+        <div id="smp-error" class="smp-error" role="alert"></div>
         <div class="smp-controls">
-          <span class="smp-group" title="Which channel of a multi-channel file to import">channel
+          <span class="smp-group smp-channel" title="Which channel of a multi-channel file to import">channel
             <label><input type="radio" name="smp-channel" value="mix" checked> mixed</label>
             <label><input type="radio" name="smp-channel" value="left"> left</label>
             <label><input type="radio" name="smp-channel" value="right"> right</label>
             <span id="smp-mono" class="size-dim hidden" title="The file has one channel">mono</span>
           </span>
-          <span class="smp-group" title="The rate the sample is stored at. 16574 Hz = its original pitch at C-3; lower = fewer bytes and faster / higher at C-3; higher (up to the file's rate) = slower / lower">rate
-            <input id="smp-rate" type="number" inputmode="numeric" min="${MIN_TARGET_RATE}" step="1" value="${DEFAULT_TARGET_RATE}"> Hz
-            <button id="smp-rate-c3" type="button" title="Original pitch at C-3">C-3</button>
-            <span id="smp-speed" class="size-dim"></span>
-          </span>
+          <span class="smp-group">name <input id="smp-name" type="text" maxlength="40" spellcheck="false"></span>
+        </div>
+        <div class="smp-controls smp-knobs">
+          <span id="smp-rate" class="smp-knob-host" title="The rate the sample is stored at (Hz). 16574 = its original pitch at C-3; lower = fewer bytes"></span>
         </div>
         <div id="smp-wave" class="smp-wave"></div>
+        <div class="smp-controls smp-knobs">
+          <span id="smp-start" class="smp-knob-host"></span>
+          <span id="smp-end" class="smp-knob-host"></span>
+        </div>
         <div class="smp-controls">
-          <span class="smp-group">start <input id="smp-start" type="number" inputmode="numeric" min="0" step="2"></span>
-          <span class="smp-group">end <input id="smp-end" type="number" inputmode="numeric" min="0" step="2"></span>
           <span id="smp-len"></span>
           <span id="smp-max" class="size-dim"></span>
         </div>
         <div class="smp-controls">
-          <button id="smp-play" type="button" class="smp-play" title="Play the trimmed part as the Amiga will (Space)">▶ PLAY</button>
-          <label class="smp-group" title="Store this slot 4-bit ADPCM: half the bytes, a little noisier (heard in the preview)"><input id="smp-adpcm" type="checkbox"> ADPCM</label>
-          <span class="smp-group">name <input id="smp-name" type="text" maxlength="40" spellcheck="false"></span>
-          <button id="smp-save" type="button" class="smp-save">SAVE TO SLOT 1</button>
+          <button id="smp-play" type="button" class="smp-play" title="Play the slot as the Amiga will (Space)">▶ ${DEFAULT_NOTE}</button>
+          <label class="smp-group" title="The note the preview plays at">note <span id="smp-note-host"></span></label>
+          <label class="smp-group" title="Store this slot 4-bit ADPCM: half the bytes, a little noisier"><input id="smp-adpcm" type="checkbox"> ADPCM</label>
         </div>
       </section>
     </div>`;
@@ -109,6 +117,7 @@ function bodyHtml(): string {
 
 export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDeps): SampleLibraryModal {
   const { model } = deps;
+  const seal = (): void => deps.sealUndo?.();
   const overlay = document.createElement('div');
   overlay.id = 'samples-overlay';
   overlay.className = 'size-breakdown-overlay hidden';
@@ -119,26 +128,43 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
 
   const q = <T extends HTMLElement>(id: string): T => overlay.querySelector(`#${id}`) as T;
   const rowsEl = q<HTMLElement>('smp-rows');
+  const listEl = q<HTMLElement>('smp-list');
   const budgetEl = q<HTMLElement>('smp-budget');
   const fileEl = q<HTMLInputElement>('smp-file');
+  const targetEl = q<HTMLElement>('smp-target');
   const sourceEl = q<HTMLElement>('smp-source');
   const errorEl = q<HTMLElement>('smp-error');
-  const editorEl = q<HTMLElement>('smp-editor');
-  const rateEl = q<HTMLInputElement>('smp-rate');
-  const speedEl = q<HTMLElement>('smp-speed');
-  const startEl = q<HTMLInputElement>('smp-start');
-  const endEl = q<HTMLInputElement>('smp-end');
+  const channelEl = overlay.querySelector('.smp-channel') as HTMLElement;
+  const monoEl = q<HTMLElement>('smp-mono');
+  const rateHost = q<HTMLElement>('smp-rate');
+  const startHost = q<HTMLElement>('smp-start');
+  const endHost = q<HTMLElement>('smp-end');
   const lenEl = q<HTMLElement>('smp-len');
   const maxEl = q<HTMLElement>('smp-max');
   const adpcmEl = q<HTMLInputElement>('smp-adpcm');
   const nameEl = q<HTMLInputElement>('smp-name');
-  const saveEl = q<HTMLButtonElement>('smp-save');
   const playEl = q<HTMLButtonElement>('smp-play');
+  const radios = [...overlay.querySelectorAll<HTMLInputElement>('input[name="smp-channel"]')];
 
-  let slot = 0;
-  let pending: Pending | null = null;
+  const session = new SampleSession();
+  /** The selected slot (null until one is picked or a file is loaded). */
+  let slot: number | null = null;
+  /** The selected slot's edit (null = empty slot / nothing selected). */
+  let edit: SlotEdit | null = null;
+  /** The popup's own preview note. */
+  let note = DEFAULT_NOTE;
+  /** Our own writes: the model listener only refreshes the list for these. */
+  let writing = false;
 
-  const maxLen = (): number => maxImportLength(model.patch, slot, pending?.adpcm ?? false);
+  const imp = (k: number): ImportedSample => model.patch.importedSamples[k]!;
+  const firstEmpty = (): number => {
+    const k = model.patch.importedSamples.findIndex((s) => s.data.length === 0);
+    return k < 0 ? 0 : k;
+  };
+  const target = (): number => slot ?? firstEmpty();
+  const maxLen = (k = target()): number => maxImportLength(model.patch, k, imp(k).adpcm);
+
+  const showError = (msg: string): void => { errorEl.textContent = msg; };
 
   // ── slot list ──
   const renderRows = (): void => {
@@ -147,7 +173,8 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     for (let k = 0; k < N_IMPORTS; k++) {
       const s = p.importedSamples[k]!;
       const has = s.data.length > 0;
-      html += `<tr data-slot="${k}" class="${k === slot ? 'smp-selected' : ''}" title="Click to load into slot ${k + 1}">
+      html += `<tr data-slot="${k}" class="${k === slot ? 'smp-selected' : ''}">
+        <td class="smp-drag" title="Drag to another slot to move (swaps with a full slot)" aria-label="Move slot ${k + 1}">${has ? '⠿' : ''}</td>
         <td>${k + 1}</td>
         <td class="smp-name">${has ? esc(s.name) : '<span class="size-dim">(empty)</span>'}</td>
         <td class="num">${has ? s.data.length : ''}</td>
@@ -162,131 +189,261 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     const total = totalStoredImportLength(p);
     budgetEl.textContent = `${total} / ${IMPORT_BUDGET}`;
     budgetEl.classList.toggle('smp-over', total > IMPORT_BUDGET);
-    q<HTMLElement>('smp-target-label').textContent = String(slot + 1);
-    saveEl.textContent = `SAVE TO SLOT ${slot + 1}`;
+    targetEl.textContent = String(target() + 1);
+  };
+
+  const scrollToSlot = (k: number): void => {
+    const tr = rowsEl.querySelector(`tr[data-slot="${k}"]`) as HTMLElement | null;
+    tr?.scrollIntoView?.({ block: 'nearest' });
+  };
+
+  // ── editor widgets ──
+  const viewer: WaveViewer = makeWaveViewer(q<HTMLElement>('smp-wave'), {
+    trim: {
+      onChange: (s, e, moving) => {
+        if (!edit || slot === null) return null;
+        const t = clampTrim(s, e, edit.full.length, maxLen(slot), moving);
+        if (t) write(withTrim(edit, t), 'trim');
+        return t;
+      },
+      onCommit: seal,
+    },
+  });
+  // Its own class so the editor's `.wave-viewer-meta` stays unique on the page.
+  const waveMeta = q<HTMLElement>('smp-wave').querySelector('.wave-viewer-meta');
+  if (waveMeta) waveMeta.className = 'smp-wave-meta';
+
+  /** A knob that seals its undo step when the gesture ends (release / Enter). */
+  const knob = (host: HTMLElement, label: string, min: number, max: number, value: number,
+    onChange: (v: number) => void, tune: () => void, extra: { scale?: 'pow'; defaultValue?: number } = {}): Knob => {
+    const k = makeKnob({ label, min, max, value, onChange, onTouchTune: tune, ...extra });
+    k.el.addEventListener('pointerup', seal);
+    k.el.addEventListener('pointercancel', seal);
+    k.el.addEventListener('keydown', (e) => { if (e.key === 'Enter') queueMicrotask(seal); });
+    k.el.addEventListener('keyup', (e) => { if (e.key.startsWith('Arrow')) seal(); });
+    host.appendChild(k.el);
+    return k;
+  };
+
+  const setRate = (v: number): void => {
+    if (!edit?.source || slot === null) return;
+    write(withRate(edit, v, maxLen(slot)), 'rate');
+    showEditor();
+  };
+  const setTrimFrom = (v: number, moving: 'start' | 'end'): void => {
+    if (!edit || slot === null) return;
+    const s = moving === 'start' ? v : edit.trim.start;
+    const e = moving === 'end' ? v : edit.trim.end;
+    const t = clampTrim(s, e, edit.full.length, maxLen(slot), moving);
+    if (t) write(withTrim(edit, t), 'trim');
+    showEditor();
+  };
+
+  /** A finger on a knob opens the touch value tuner (rate, or the trim pair). */
+  const tuner = (which: 'rate' | 'trim'): void => {
+    if (!edit || slot === null) return;
+    const p = (field: keyof Slot, label: string, min: number, max: number, value: number, scale: 'linear' | 'pow'): TunableParam =>
+      ({ slotIdx: 0, field, label, min, max, step: 1, scale, value });
+    const params = which === 'rate'
+      ? [p('gain', 'rate Hz', MIN_TARGET_RATE, edit.source ? maxTargetRate(edit.source.audio.rate) : DEFAULT_TARGET_RATE, edit.source?.rate ?? DEFAULT_TARGET_RATE, 'pow')]
+      : [p('val1', 'start', 0, edit.full.length, edit.trim.start, 'linear'), p('val2', 'end', 0, edit.full.length, edit.trim.end, 'linear')];
+    if (which === 'rate' && !edit.source) return;
+    openTouchTuner(root, {
+      title: `SAMPLES · slot ${slot + 1}`,
+      params,
+      activeIndex: 0,
+      apply: (tp, v) => (tp.field === 'gain' ? setRate(v) : setTrimFrom(v, tp.field === 'val1' ? 'start' : 'end')),
+      sealUndo: seal,
+      wave: () => toInt16(imp(slot!).data),
+    });
+  };
+
+  const rateKnob = knob(rateHost, 'rate', MIN_TARGET_RATE, DEFAULT_TARGET_RATE, DEFAULT_TARGET_RATE, setRate, () => tuner('rate'),
+    { scale: 'pow', defaultValue: DEFAULT_TARGET_RATE });
+  const startKnob = knob(startHost, 'start', 0, 2, 0, (v) => setTrimFrom(v, 'start'), () => tuner('trim'));
+  const endKnob = knob(endHost, 'end', 0, 2, 0, (v) => setTrimFrom(v, 'end'), () => tuner('trim'));
+
+  const noteSel = makeNoteSelect({
+    id: 'smp-note', value: note, title: 'The note the preview plays at',
+    onChange: (n) => { note = n; showPlayLabel(); showLength(); },
+  });
+  q<HTMLElement>('smp-note-host').appendChild(noteSel);
+  const showPlayLabel = (): void => { playEl.textContent = `▶ ${note}`; };
+
+  const enable = (host: HTMLElement, on: boolean, hint: string): void => {
+    host.classList.toggle('smp-off', !on);
+    host.title = on ? (host === rateHost ? 'The rate the sample is stored at (Hz). 16574 = its original pitch at C-3; lower = fewer bytes' : '') : hint;
+    const bar = host.querySelector('.kbar') as HTMLElement | null;
+    if (bar) bar.tabIndex = on ? 0 : -1;
+  };
+
+  const showLength = (): void => {
+    if (!edit || slot === null) { lenEl.textContent = ''; maxEl.textContent = ''; return; }
+    const n = edit.trim.end - edit.trim.start;
+    const bytes = imp(slot).adpcm ? adpcmPackedLength(n) : n;
+    lenEl.textContent = `${n} samples · ${bytes} bytes · ${(n / noteRateHz(note)).toFixed(2)} s at ${note}`;
+    maxEl.textContent = `max ${maxLen(slot)}`;
+  };
+
+  /** Show the selected slot's edit in every control (no writes). */
+  let shownFull: Int8Array | null = null;
+  const showEditor = (): void => {
+    targetEl.textContent = String(target() + 1);
+    const has = !!edit && slot !== null;
+    const src = edit?.source ?? null;
+    // wave view: reset the view window when the data it shows changes length
+    const full = edit?.full ?? null;
+    if (full !== shownFull) {
+      if (!full || !shownFull || full.length !== shownFull.length) viewer.setSample(null);
+      viewer.setSample(full && full.length ? toInt16(full) : null);
+      shownFull = full;
+    }
+    viewer.setTrim(edit ? edit.trim : null);
+    // source line
+    if (!edit) sourceEl.textContent = slot === null ? 'pick a slot or load a file' : 'empty — load a file';
+    else if (src) {
+      const ch = src.audio.channels;
+      sourceEl.textContent = `${src.fileName} · ${src.audio.rate} Hz · ${ch.length} ch · ${(ch[0]!.length / src.audio.rate).toFixed(2)} s`;
+      sourceEl.title = '';
+    } else {
+      sourceEl.textContent = `stored data · ${edit.full.length} samples`;
+      sourceEl.title = `No original audio for this slot in this session: trim it, or ${NO_SOURCE_HINT} channel / rate`;
+    }
+    // channel
+    const nch = src ? src.audio.channels.length : 0;
+    for (const r of radios) {
+      r.checked = r.value === (src?.channel ?? 'mix');
+      r.disabled = !src || nch < 2;
+    }
+    monoEl.classList.toggle('hidden', !src || nch >= 2);
+    channelEl.title = has && !src ? NO_SOURCE_HINT : 'Which channel of a multi-channel file to import';
+    // rate
+    rateKnob.setRange(MIN_TARGET_RATE, src ? maxTargetRate(src.audio.rate) : DEFAULT_TARGET_RATE);
+    rateKnob.setValue(src?.rate ?? DEFAULT_TARGET_RATE);
+    enable(rateHost, !!src, has ? NO_SOURCE_HINT : '');
+    // trim
+    startKnob.setRange(0, edit?.full.length ?? 2);
+    endKnob.setRange(0, edit?.full.length ?? 2);
+    startKnob.setValue(edit?.trim.start ?? 0);
+    endKnob.setValue(edit?.trim.end ?? 0);
+    enable(startHost, has, '');
+    enable(endHost, has, '');
+    // ADPCM, name, play
+    adpcmEl.disabled = !has;
+    adpcmEl.checked = has ? imp(slot!).adpcm : false;
+    nameEl.disabled = !has;
+    if (document.activeElement !== nameEl) nameEl.value = has ? imp(slot!).name : '';
+    playEl.disabled = !has;
+    showPlayLabel();
+    showLength();
+  };
+
+  /** Load the slot's state into the editor (its session edit, else its stored data). */
+  const loadSlot = (): void => {
+    edit = slot === null ? null : session.reconcile(slot, imp(slot).data);
+    showEditor();
+  };
+
+  /** Write an edit to the selected slot live (coalesced per `field` until sealed). */
+  const write = (e: SlotEdit, field: string): void => {
+    if (slot === null) return;
+    edit = e;
+    session.remember(slot, e);
+    writing = true;
+    try { model.editImport(slot, { data: trimmedData(e) }, field); } finally { writing = false; }
+    renderRows();
+    startKnob.setValue(e.trim.start);
+    endKnob.setValue(e.trim.end);
+    showLength();
+  };
+
+  const select = (k: number): void => {
+    slot = k;
+    showError('');
+    renderRows();
+    loadSlot();
+  };
+
+  /** ADPCM on / off for a slot; the selected slot's trim shrinks back into the budget. */
+  const setAdpcm = (k: number, on: boolean): void => {
+    const s = imp(k);
+    const shrunk = k === slot && edit && !on ? clampedTo(edit, maxImportLength(model.patch, k, false)) : null;
+    writing = true;
+    try {
+      if (shrunk && shrunk.trim.end - shrunk.trim.start < edit!.trim.end - edit!.trim.start) {
+        session.remember(k, shrunk);
+        edit = shrunk;
+        model.setImport(k, { name: s.name, data: trimmedData(shrunk), adpcm: false });
+      } else {
+        model.setImportAdpcm(k, on);
+      }
+    } finally { writing = false; }
+    renderRows();
+    if (k === slot) showEditor();
+  };
+
+  const playSlot = (k: number): void => {
+    const d = importPlaybackData(imp(k));
+    if (d && d.length > 0) deps.play(toInt16(d), noteRateHz(note));
   };
 
   rowsEl.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     const tr = t.closest('tr[data-slot]') as HTMLElement | null;
-    if (!tr) return;
+    if (!tr || dragJustEnded) return;
     const k = Number(tr.dataset['slot']);
-    if (t.closest('.smp-row-clear')) { model.clearImport(k); renderRows(); return; }
-    if (t.closest('.smp-row-play')) {
-      const d = importPlaybackData(model.patch.importedSamples[k]);
-      if (d && d.length > 0) deps.play(toInt16(d), BASE_RATE);
+    if (t.closest('.smp-row-clear')) {
+      writing = true;
+      try { model.clearImport(k); } finally { writing = false; }
+      session.clear(k);
+      renderRows();
+      if (k === slot) loadSlot();
       return;
     }
+    if (t.closest('.smp-row-play')) { playSlot(k); return; }
     if (t.closest('.smp-row-adpcm')) return; // handled on change
-    slot = k;
-    renderRows();
-    if (pending) { pending.trim = clampTrim(pending.trim?.start ?? 0, pending.trim?.end ?? 0, pending.data.length, maxLen(), 'both') ?? defaultTrim(pending.data.length, maxLen()); showTrim(); }
+    if (k !== slot) select(k);
   });
   rowsEl.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement;
     if (!t.classList.contains('smp-row-adpcm')) return;
-    const k = Number((t.closest('tr[data-slot]') as HTMLElement).dataset['slot']);
-    model.setImportAdpcm(k, t.checked);
-    renderRows();
-    if (pending) showTrim();
+    setAdpcm(Number((t.closest('tr[data-slot]') as HTMLElement).dataset['slot']), t.checked);
   });
 
-  // ── the pending sample ──
-  const viewer: WaveViewer = makeWaveViewer(q<HTMLElement>('smp-wave'), {
-    trim: {
-      onChange: (s, e, moving) => {
-        if (!pending) return null;
-        const t = clampTrim(s, e, pending.data.length, maxLen(), moving);
-        if (t) { pending.trim = t; showTrimText(); }
-        return t;
-      },
-    },
-  });
-
-  // Its own class so the editor's `.wave-viewer-meta` stays unique on the page.
-  const waveMeta = q<HTMLElement>('smp-wave').querySelector('.wave-viewer-meta');
-  if (waveMeta) waveMeta.className = 'smp-wave-meta';
-
-  const showError = (msg: string): void => { errorEl.textContent = msg; };
-
-  const showTrimText = (): void => {
-    if (!pending) return;
-    const t = pending.trim;
-    const max = maxLen();
-    maxEl.textContent = `max ${max} samples for slot ${slot + 1}${pending.adpcm ? ' (ADPCM)' : ''}`;
-    if (!t) {
-      startEl.value = ''; endEl.value = '';
-      lenEl.textContent = 'no room';
-      showError(`No room in the import budget for slot ${slot + 1}: clear a slot or switch one to ADPCM.`);
-    } else {
-      startEl.value = String(t.start);
-      endEl.value = String(t.end);
-      const n = t.end - t.start;
-      const bytes = pending.adpcm ? adpcmPackedLength(n) : n;
-      lenEl.textContent = `${n} samples · ${bytes} bytes · ${(n / BASE_RATE).toFixed(2)} s at C-3`;
-      if (errorEl.textContent?.startsWith('No room')) showError('');
-    }
-    saveEl.disabled = !t;
-    playEl.disabled = !t;
-  };
-
-  /** Re-clamp the selection to the current max and show it. */
-  const showTrim = (): void => {
-    if (!pending) return;
-    const t = pending.trim;
-    pending.trim = t ? clampTrim(t.start, t.end, pending.data.length, maxLen(), 'both') : defaultTrim(pending.data.length, maxLen());
-    viewer.setTrim(pending.trim);
-    showTrimText();
-  };
-
-  const reconvert = (): void => {
-    if (!pending) return;
-    const oldLen = pending.data.length;
-    pending.data = convertSample(pending.audio, pending.channel, pending.rate);
-    // Keep the selection on the same part of the sound when the rate changes.
-    if (pending.trim && oldLen > 0 && oldLen !== pending.data.length) {
-      const f = pending.data.length / oldLen;
-      pending.trim = { start: Math.round(pending.trim.start * f), end: Math.round(pending.trim.end * f) };
-    }
-    viewer.setSample(toInt16(pending.data));
-    speedEl.textContent = c3Speed(pending.rate).text;
-    showTrim();
-  };
-
+  // ── load: straight into the slot ──
   const loadBytes = async (name: string, bytes: Uint8Array): Promise<void> => {
     showError('');
+    const k = target();
     sourceEl.textContent = `decoding ${name}…`;
     let audio: DecodedAudio;
     try {
       audio = await decodeAudioFile(name, bytes, deps.decode);
     } catch (e) {
-      sourceEl.textContent = 'nothing loaded';
+      showEditor();
       showError((e as Error).message);
       return;
     }
     if (audio.channels.length === 0 || audio.channels[0]!.length < 2) {
+      showEditor();
       showError(`${name}: no samples.`);
       return;
     }
-    const rate = Math.min(DEFAULT_TARGET_RATE, maxTargetRate(audio.rate));
-    pending = { fileName: name, audio, channel: 'mix', rate, adpcm: false, data: new Int8Array(0), trim: null };
-    const nch = audio.channels.length;
-    sourceEl.textContent = `${name} · ${audio.rate} Hz · ${nch} ch · ${(audio.channels[0]!.length / audio.rate).toFixed(2)} s`;
-    // A mono file has one channel to take: every radio is disabled and "mono" says why.
-    for (const r of overlay.querySelectorAll<HTMLInputElement>('input[name="smp-channel"]')) {
-      r.checked = r.value === 'mix';
-      r.disabled = nch < 2;
+    const e = fileEdit(name, audio, maxLen(k));
+    if (!e) {
+      showEditor();
+      showError(`No room in the import budget for slot ${k + 1}: clear a slot or switch one to ADPCM.`);
+      return;
     }
-    q<HTMLElement>('smp-mono').classList.toggle('hidden', nch >= 2);
-    rateEl.max = String(maxTargetRate(audio.rate));
-    rateEl.value = String(rate);
-    adpcmEl.checked = false;
-    nameEl.value = name.replace(/\.[^./\\]*$/, '');
-    editorEl.classList.remove('hidden');
-    reconvert();
-    pending.trim = defaultTrim(pending.data.length, maxLen());
-    viewer.setTrim(pending.trim);
-    showTrimText();
+    slot = k;
+    edit = e;
+    session.remember(k, e);
+    writing = true;
+    try {
+      model.setImport(k, { name: name.replace(/\.[^./\\]*$/, ''), data: trimmedData(e), adpcm: imp(k).adpcm });
+    } finally { writing = false; }
+    renderRows();
+    scrollToSlot(k);
+    showEditor();
   };
 
   fileEl.addEventListener('change', () => {
@@ -304,51 +461,97 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
 
   overlay.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement;
-    if (!pending) return;
-    if (t.name === 'smp-channel') { pending.channel = t.value as ChannelMode; reconvert(); }
-    else if (t === rateEl) {
-      const max = maxTargetRate(pending.audio.rate);
-      const v = Math.round(Number(rateEl.value));
-      pending.rate = Number.isFinite(v) ? Math.min(max, Math.max(MIN_TARGET_RATE, v)) : DEFAULT_TARGET_RATE;
-      rateEl.value = String(pending.rate);
-      reconvert();
-    } else if (t === adpcmEl) { pending.adpcm = adpcmEl.checked; showTrim(); }
-    else if (t === startEl || t === endEl) {
-      const cur = pending.trim ?? { start: 0, end: 0 };
-      const moving = t === startEl ? 'start' : 'end';
-      const s = moving === 'start' ? Number(startEl.value) : cur.start;
-      const en = moving === 'end' ? Number(endEl.value) : cur.end;
-      const next = clampTrim(Number.isFinite(s) ? s : cur.start, Number.isFinite(en) ? en : cur.end, pending.data.length, maxLen(), moving);
-      if (next) pending.trim = next;
-      viewer.setTrim(pending.trim);
-      showTrimText();
+    if (slot === null || !edit) return;
+    if (t.name === 'smp-channel' && edit.source) {
+      write(withChannel(edit, t.value as ChannelMode, maxLen(slot)), 'channel');
+      seal();
+      showEditor();
+    } else if (t === adpcmEl) {
+      setAdpcm(slot, adpcmEl.checked);
+    } else if (t === nameEl) {
+      seal();
+      nameEl.value = imp(slot).name; // the model's (unique) name
     }
   });
-  q<HTMLButtonElement>('smp-rate-c3').addEventListener('click', () => {
-    if (!pending) return;
-    pending.rate = Math.min(DEFAULT_TARGET_RATE, maxTargetRate(pending.audio.rate));
-    rateEl.value = String(pending.rate);
-    reconvert();
-  });
-
-  /** The trimmed 8-bit data, as the patch would store it. */
-  const trimmed = (): Int8Array | null =>
-    pending && pending.trim ? pending.data.slice(pending.trim.start, pending.trim.end) : null;
-
-  const playTrimmed = (): void => {
-    const d = trimmed();
-    if (!d) return;
-    deps.play(toInt16(pending!.adpcm ? adpcmRoundTrip(d) : d), BASE_RATE);
-  };
-  playEl.addEventListener('click', playTrimmed);
-
-  saveEl.addEventListener('click', () => {
-    const d = trimmed();
-    if (!d || !pending) return;
-    model.setImport(slot, { name: nameEl.value, data: d, adpcm: pending.adpcm });
+  nameEl.addEventListener('input', () => {
+    if (slot === null || !edit) return;
+    writing = true;
+    try { model.editImport(slot, { name: nameEl.value }, 'name'); } finally { writing = false; }
     renderRows();
-    showTrim();
   });
+
+  playEl.addEventListener('click', () => { if (slot !== null) playSlot(slot); });
+
+  // ── drag a sample to another slot (pointer events: mouse and touch, from the ⠿ handle) ──
+  let drag: { from: number; pointerId: number; over: number | null } | null = null;
+  let dragJustEnded = false;
+  const rowAt = (x: number, y: number): number | null => {
+    const el = document.elementFromPoint?.(x, y) as HTMLElement | null;
+    const tr = el?.closest?.('#smp-rows tr[data-slot]') as HTMLElement | null;
+    return tr ? Number(tr.dataset['slot']) : null;
+  };
+  const markOver = (k: number | null): void => {
+    for (const tr of rowsEl.querySelectorAll('tr.smp-drop')) tr.classList.remove('smp-drop');
+    if (k !== null && drag && k !== drag.from) rowsEl.querySelector(`tr[data-slot="${k}"]`)?.classList.add('smp-drop');
+  };
+  rowsEl.addEventListener('pointerdown', (e) => {
+    const h = (e.target as HTMLElement).closest('.smp-drag') as HTMLElement | null;
+    if (!h || e.button > 0) return;
+    const k = Number((h.closest('tr[data-slot]') as HTMLElement).dataset['slot']);
+    if (imp(k).data.length === 0) return;
+    e.preventDefault();
+    drag = { from: k, pointerId: e.pointerId, over: null };
+    rowsEl.querySelector(`tr[data-slot="${k}"]`)?.classList.add('smp-dragging');
+    document.addEventListener('pointermove', onDragMove);
+    document.addEventListener('pointerup', onDragEnd);
+    document.addEventListener('pointercancel', onDragCancel);
+  });
+  const onDragMove = (e: PointerEvent): void => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    drag.over = rowAt(e.clientX, e.clientY);
+    markOver(drag.over);
+    // Near the list's top / bottom edge the list scrolls, so every slot is reachable.
+    const r = listEl.getBoundingClientRect();
+    if (e.clientY < r.top + 16) listEl.scrollTop -= 8;
+    else if (e.clientY > r.bottom - 16) listEl.scrollTop += 8;
+  };
+  const stopDrag = (): void => {
+    document.removeEventListener('pointermove', onDragMove);
+    document.removeEventListener('pointerup', onDragEnd);
+    document.removeEventListener('pointercancel', onDragCancel);
+    drag = null;
+    markOver(null);
+    for (const tr of rowsEl.querySelectorAll('tr.smp-dragging')) tr.classList.remove('smp-dragging');
+  };
+  const onDragCancel = (e: PointerEvent): void => { if (drag && e.pointerId === drag.pointerId) stopDrag(); };
+  const onDragEnd = (e: PointerEvent): void => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const from = drag.from;
+    const to = rowAt(e.clientX, e.clientY) ?? drag.over;
+    stopDrag();
+    if (to === null || to === from) return;
+    moveSample(from, to);
+    // The click that follows a drop must not re-select the row under the finger.
+    dragJustEnded = true;
+    setTimeout(() => { dragJustEnded = false; }, 0);
+  };
+  /** Swap slots `from` and `to` (a move when `to` is empty); the selection follows the sample. */
+  const moveSample = (from: number, to: number): void => {
+    writing = true;
+    try { model.swapImports(from, to); } finally { writing = false; }
+    session.swap(from, to);
+    if (slot === from) slot = to;
+    else if (slot === to) slot = from;
+    renderRows();
+    loadSlot();
+  };
+
+  // ── follow the patch: undo / redo, a file opened, edits made elsewhere ──
+  const onModel = (): void => {
+    if (writing || !isOpen()) return;
+    renderRows();
+    if (!drag) loadSlot();
+  };
 
   // ── open / close, keys ──
   const isOpen = (): boolean => !overlay.classList.contains('hidden');
@@ -358,34 +561,27 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     return el.tagName === 'INPUT' && ['text', 'number', 'search', ''].includes((el as HTMLInputElement).type);
   };
   const onKey = (ev: KeyboardEvent): void => {
-    if (!isOpen()) return;
+    if (!isOpen() || document.getElementById('touch-tuner-overlay')) return; // the tuner owns the keys
     if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(); return; }
     if ((ev.key === ' ' || ev.code === 'Space') && !isTextField(document.activeElement) && !isTextField(ev.target as Element)) {
       ev.preventDefault();
       ev.stopPropagation();
-      if (pending) playTrimmed();
-      else {
-        const d = importPlaybackData(model.patch.importedSamples[slot]);
-        if (d && d.length > 0) deps.play(toInt16(d), BASE_RATE);
-      }
+      if (slot !== null) playSlot(slot);
     }
   };
   let offModel: (() => void) | null = null;
   const open = (): void => {
-    // Start on the first empty slot (or keep the last one used).
-    if (!pending) {
-      const empty = model.patch.importedSamples.findIndex((s) => s.data.length === 0);
-      slot = empty < 0 ? 0 : empty;
-    }
     renderRows();
+    loadSlot();
     overlay.classList.remove('hidden');
     document.addEventListener('keydown', onKey, true);
-    offModel ??= model.events.on(() => { if (isOpen()) renderRows(); });
+    offModel ??= model.events.on(onModel);
   };
   const close = (): void => {
     overlay.classList.add('hidden');
     document.removeEventListener('keydown', onKey, true);
     offModel?.(); offModel = null;
+    if (drag) stopDrag();
   };
   q<HTMLButtonElement>('smp-close').addEventListener('click', close);
   overlay.addEventListener('click', (ev) => { if (ev.target === overlay) close(); });

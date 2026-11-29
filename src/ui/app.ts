@@ -806,6 +806,11 @@ export function bootApp(root: HTMLElement): void {
     if (e.kind === 'meta') {
       repaint();
     }
+    // An import slot renamed in SAMPLES: the imported ops' slot dropdowns show
+    // the names, so rebuild them (other live import edits only re-render audio).
+    if (e.kind === 'meta' && e.instrIdx < 0 && e.coalesceKey?.field === 'import.name') {
+      renderMain();
+    }
     // The active instrument re-renders whenever IT changes OR when any
     // instrument it (transitively) clones changes. Output target also
     // matters because the user may be playing a different instrument
@@ -835,7 +840,11 @@ export function bootApp(root: HTMLElement): void {
   (root.querySelector('#btn-export-code') as HTMLButtonElement)?.addEventListener('click', () => codeExport.open(model.patch, state.activeIdx));
 
   // SAMPLES — the sample library for the 12 import slots.
-  const samples = mountSampleLibraryModal(root, { model, play: (s, rate) => player.play(s, rate) });
+  const samples = mountSampleLibraryModal(root, {
+    model,
+    play: (s, rate) => player.play(s, rate),
+    sealUndo: () => history.sealCoalesce(),
+  });
   (root.querySelector('#btn-samples') as HTMLButtonElement)?.addEventListener('click', () => samples.open());
 
   // ABOUT / CREDITS panel — version, curated credits/links, live changelog.

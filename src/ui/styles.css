@@ -1583,8 +1583,22 @@
   }
   .smp-wave canvas:active { cursor: grabbing; }
   .smp-wave-meta { margin-top: 2px; font-size: 10px; color: var(--fg-2); }
-  .smp-play { border-color: var(--amber-dim) !important; color: var(--amber) !important; }
-  .smp-save { border-color: var(--green) !important; }
+  .smp-play { border-color: var(--amber-dim) !important; color: var(--amber) !important; min-width: 7ch; }
+  /* The rate / trim knobs (the shared slider), a little smaller in the popup. */
+  .smp-knobs { flex-wrap: wrap; }
+  .smp-knob-host { flex: 1 1 260px; min-width: 0; }
+  .smp-knob-host .knob { font-size: 12px; gap: 8px; }
+  .smp-knob-host .knob .klabel { min-width: 52px; font-size: 12px; }
+  .smp-knob-host .knob .kbar { min-width: 90px; }
+  .smp-knob-host .knob .kval { font-size: 14px; min-width: 52px; }
+  .smp-knob-host.smp-off { opacity: 0.4; cursor: not-allowed; }
+  .smp-knob-host.smp-off .knob { pointer-events: none; }
+  .smp-channel label:has(input:disabled) { opacity: 0.5; }
+  /* Drag a sample to another slot from its ⠿ handle (mouse or finger; the rest
+     of the row still scrolls the list). */
+  .smp-drag { cursor: grab; touch-action: none; user-select: none; color: var(--fg-2); width: 1.5em; text-align: center; }
+  .smp-table tr.smp-dragging td { opacity: 0.5; }
+  .smp-table tr.smp-drop td { background: var(--amber-glow); box-shadow: inset 0 -2px 0 var(--amber); }
 
   /* About / credits panel — its own overlay/inner (not the size-breakdown
      classes) so test selectors and styles for that modal don't collide. */
@@ -1989,6 +2003,7 @@
     .samples-inner { width: 96vw; max-height: 92vh; padding: 0.75rem; }
     .samples-inner button, .smp-load-btn { min-height: 30px; }
     .smp-row-actions button { min-width: 30px; }
+    .smp-drag { font-size: 16px; min-width: 28px; }
     .smp-table .smp-name { max-width: 12ch; }
     .smp-wave canvas { height: 110px !important; } /* room for the trim handles */
 

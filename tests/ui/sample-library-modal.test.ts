@@ -1,16 +1,20 @@
 // @vitest-environment jsdom
 //
-// The SAMPLES popup (sample library): 12 import slots with the V1.5 budget; load
-// any audio (decodeAudioData is mocked here), pick the channel and rate, trim in
-// the wave view, ▶ / Space plays exactly the trimmed range as the Amiga will, and
-// Save writes the slot.
+// The SAMPLES popup (sample library): 12 import slots with the V1.5 budget. A
+// loaded file is written to the selected slot at once; every edit (channel, rate
+// knob, trim, ADPCM, name) writes the slot live, one undo step per gesture;
+// selecting a slot restores its editor (from the session's original audio while
+// it is in memory, else its stored data). ▶ / Space play the slot as the Amiga
+// will, at the note picked in the popup.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PatchModel } from '../../src/patch/model';
-import { emptyPatch } from '../../src/patch/types';
+import { HistoryManager } from '../../src/patch/history';
+import { emptyPatch, emptySlot } from '../../src/patch/types';
 import { mountSampleLibraryModal } from '../../src/ui/sample-library-modal';
 import type { AudioDecoder } from '../../src/ui/sample-import';
 import { convertSample } from '../../src/ui/sample-import';
 import { adpcmRoundTrip } from '../../src/dsp/adpcm';
+import { noteRateHz } from '../../src/ui/note-table';
 
 // jsdom has no canvas: the wave view's painting is a no-op here.
 HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext;
@@ -18,39 +22,68 @@ HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLC
 const N = 20000;
 const LEFT = Float32Array.from({ length: N }, (_, i) => 0.6 * Math.sin(i / 9));
 const RIGHT = Float32Array.from({ length: N }, (_, i) => (i % 50 < 25 ? 0.3 : -0.3));
+const AUDIO = { rate: 16574, channels: [Float64Array.from(LEFT), Float64Array.from(RIGHT)] };
+const conv = (mode: 'left' | 'right' | 'mix', rate = 16574): Int8Array => convertSample(AUDIO, mode, rate);
 
 function setup(patch = emptyPatch()) {
   document.body.innerHTML = '';
   const root = document.createElement('div');
   document.body.appendChild(root);
   const model = new PatchModel(patch);
+  const history = new HistoryManager(model, { coalesceWindowMs: 1e9 });
   const play = vi.fn();
-  const decode: AudioDecoder = vi.fn(async () => ({
+  const decode = vi.fn(async () => ({
     sampleRate: 16574, numberOfChannels: 2, length: N,
     getChannelData: (c: number) => (c === 0 ? LEFT : RIGHT),
-  }));
-  const modal = mountSampleLibraryModal(root, { model, play, decode });
+  })) as ReturnType<typeof vi.fn> & AudioDecoder;
+  const sealUndo = vi.fn(() => history.sealCoalesce());
+  const modal = mountSampleLibraryModal(root, { model, play, decode, sealUndo });
   modal.open();
   const $ = <T extends HTMLElement>(sel: string): T => root.querySelector(sel) as T;
   const load = async (name = 'loop.mp3'): Promise<void> => {
     const input = $<HTMLInputElement>('#smp-file');
     const file = { name, arrayBuffer: async () => new Uint8Array([0xff, 0xfb, 0x90, 0x00, 1, 2, 3]).buffer };
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    const before = model.events;
+    let done = false;
+    const off = before.on(() => { done = true; });
     input.dispatchEvent(new Event('change'));
-    await vi.waitFor(() => expect($('#smp-editor').classList.contains('hidden')).toBe(false));
+    await vi.waitFor(() => expect(done || $('#smp-error').textContent !== '').toBe(true));
+    off();
   };
-  const setVal = (sel: string, v: string): void => {
-    const el = $<HTMLInputElement>(sel);
-    el.value = v;
-    el.dispatchEvent(new Event('change', { bubbles: true }));
+  const row = (k: number): HTMLElement => root.querySelector(`tr[data-slot="${k}"]`) as HTMLElement;
+  const select = (k: number): void => (row(k).querySelector('.smp-name') as HTMLElement).click();
+  /** Type a value into a knob (double-click opens its editor, Enter applies). */
+  const setKnob = (host: string, v: number): void => {
+    $(`${host} .kval`).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    const ed = $<HTMLInputElement>(`${host} input.kedit`);
+    ed.value = String(v);
+    ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   };
-  const pick = (sel: string): void => {
+  const knob = (host: string): number => Number($(`${host} .kbar`).getAttribute('aria-valuenow'));
+  const knobMax = (host: string): number => Number($(`${host} .kbar`).getAttribute('aria-valuemax'));
+  const channel = (mode: string): void => {
+    ([...root.querySelectorAll('.smp-channel label')].find((l) => l.textContent!.trim() === mode) as HTMLLabelElement).click();
+  };
+  const toggle = (sel: string): void => {
     const el = $<HTMLInputElement>(sel);
     el.checked = !el.checked;
     el.dispatchEvent(new Event('change', { bubbles: true }));
   };
-  return { root, model, play, decode, modal, $, load, setVal, pick };
+  const pickNote = (note: string): void => {
+    const sel = $<HTMLSelectElement>('#smp-note');
+    sel.value = note;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const slotData = (k: number): number[] => [...model.patch.importedSamples[k]!.data];
+  const played = (i = -1): { s: number[]; rate: number } => {
+    const c = play.mock.calls.at(i)! as [Int16Array, number];
+    return { s: [...c[0]], rate: c[1] };
+  };
+  return { root, model, history, play, decode, sealUndo, modal, $, load, row, select, setKnob, knob, knobMax, channel, toggle, pickNote, slotData, played };
 }
+
+const x256 = (d: ArrayLike<number>): number[] => [...Array.from(d)].map((v) => v * 256);
 
 beforeEach(() => { document.body.innerHTML = ''; });
 
@@ -70,102 +103,194 @@ describe('SAMPLES popup — slot list', () => {
     expect($('#smp-budget').textContent).toContain('2501 / 32767');
   });
 
-  it('the row ADPCM box toggles the slot; ✕ clears it', () => {
+  it('the row ADPCM box toggles the slot; ✕ clears it (undoable)', () => {
     const p = emptyPatch();
     p.importedSamples[2] = { name: 'snare', data: new Int8Array(800), adpcm: false };
-    const { root, model, $ } = setup(p);
-    const box = root.querySelector('tr[data-slot="2"] .smp-row-adpcm') as HTMLInputElement;
+    const { model, history, $, row } = setup(p);
+    const box = row(2).querySelector('.smp-row-adpcm') as HTMLInputElement;
     box.checked = true;
     box.dispatchEvent(new Event('change', { bubbles: true }));
     expect(model.patch.importedSamples[2]!.adpcm).toBe(true);
     expect($('#smp-budget').textContent).toContain('400 / 32767');
-    (root.querySelector('tr[data-slot="2"] .smp-row-clear') as HTMLButtonElement).click();
+    (row(2).querySelector('.smp-row-clear') as HTMLButtonElement).click();
     expect(model.patch.importedSamples[2]).toEqual({ name: 'Sample_3', data: new Int8Array(0), adpcm: false });
+    history.undo();
+    expect(model.patch.importedSamples[2]!.name).toBe('snare');
+    expect(row(2).textContent).toContain('snare');
+  });
+
+  it('no intro paragraph and no Save button: the panel copy is terse (the help modal explains)', () => {
+    const { root, $ } = setup();
+    expect(root.textContent).not.toContain('Pick a slot, then load');
+    expect(root.querySelector('.samples-inner .size-breakdown-note')).toBeNull();
+    expect($('#smp-save')).toBeNull();
   });
 });
 
-describe('SAMPLES popup — load, channel, rate, trim, play, save', () => {
-  it('loads through decodeAudioData and selects the whole sample (mixed channels)', async () => {
-    const { $, load, decode } = setup();
-    await load();
+describe('SAMPLES popup — loading writes the slot', () => {
+  it('a loaded file goes straight into the selected slot: mixed, the C-3 rate, all of it, named after the file', async () => {
+    const { load, select, slotData, model, $, decode } = setup();
+    select(4);
+    await load('My Loop.wav.mp3');
     expect(decode).toHaveBeenCalledTimes(1);
+    expect(slotData(4)).toEqual([...conv('mix')]);
+    expect(model.patch.importedSamples[4]!.name).toBe('My Loop.wav');
     expect($('#smp-source').textContent).toMatch(/16574 Hz.*2 ch/);
-    expect($<HTMLInputElement>('#smp-start').value).toBe('0');
-    expect($<HTMLInputElement>('#smp-end').value).toBe(String(N));
-    expect($<HTMLInputElement>('#smp-name').value).toBe('loop');
+    expect($<HTMLInputElement>('#smp-name').value).toBe('My Loop.wav');
   });
 
-  it('channel select: left / right / mixed change what is saved', async () => {
-    const { $, load, model, setVal } = setup();
-    await load();
-    const audio = { rate: 16574, channels: [Float64Array.from(LEFT), Float64Array.from(RIGHT)] };
-    for (const mode of ['left', 'right', 'mix'] as const) {
-      const radio = $<HTMLInputElement>(`input[name="smp-channel"][value="${mode}"]`);
-      radio.checked = true;
-      radio.dispatchEvent(new Event('change', { bubbles: true }));
-      setVal('#smp-end', '1000');
-      $<HTMLButtonElement>('#smp-save').click();
-      expect([...model.patch.importedSamples[0]!.data]).toEqual([...convertSample(audio, mode, 16574).subarray(0, 1000)]);
-    }
+  it('with nothing selected it takes the first empty slot (slot 1 when none is empty)', async () => {
+    const p = emptyPatch();
+    p.importedSamples[0] = { name: 'a', data: new Int8Array(10), adpcm: false };
+    p.importedSamples[1] = { name: 'b', data: new Int8Array(10), adpcm: false };
+    const s1 = setup(p);
+    expect(s1.$('#smp-target').textContent).toBe('3');
+    await s1.load();
+    expect(s1.slotData(2).length).toBe(N);
+    expect(s1.row(2).classList.contains('smp-selected')).toBe(true);
+    const full = emptyPatch();
+    for (let k = 0; k < 12; k++) full.importedSamples[k] = { name: `s${k}`, data: new Int8Array(10), adpcm: false };
+    const s2 = setup(full);
+    await s2.load();
+    expect(s2.slotData(0).length).toBe(N);
   });
 
-  it('rate → output length, and the pitch / speed at C-3', async () => {
-    const { $, load, setVal } = setup();
-    await load();
-    expect($('#smp-speed').textContent).toContain('original pitch at C-3');
-    setVal('#smp-rate', '8287');
-    expect($<HTMLInputElement>('#smp-end').value).toBe(String(N / 2));
-    expect($('#smp-speed').textContent).toContain('2.00× speed');
-    setVal('#smp-rate', '99999'); // above the source rate (16574): clamped to it
-    expect($<HTMLInputElement>('#smp-rate').value).toBe('16574');
+  it('a name another slot uses gets a number; the load is one undo step', async () => {
+    const p = emptyPatch();
+    p.importedSamples[0] = { name: 'loop', data: new Int8Array(10), adpcm: false };
+    const { load, select, model, history } = setup(p);
+    select(3);
+    await load('loop.wav');
+    expect(model.patch.importedSamples[3]!.name).toBe('loop 2');
+    history.undo();
+    expect(model.patch.importedSamples[3]!.data.length).toBe(0);
   });
 
-  it('trim is clamped: min 2 samples (even), max what the budget leaves, ADPCM counting half', async () => {
+  it('the budget: other slots count, an ADPCM slot counts half; the trim stops there', async () => {
     const p = emptyPatch();
     p.importedSamples[5] = { name: 'big', data: new Int8Array(30000), adpcm: false };
-    const { $, load, setVal, pick } = setup(p);
+    const { $, load, select, slotData, setKnob, knob, toggle } = setup(p);
+    select(0);
     await load();
-    expect($<HTMLInputElement>('#smp-end').value).toBe('2766'); // 32767 − 30000, even
+    expect(slotData(0).length).toBe(2766); // 32767 − 30000, even
     expect($('#smp-max').textContent).toContain('2766');
-    setVal('#smp-end', '9000');
-    expect($<HTMLInputElement>('#smp-end').value).toBe('2766');
-    pick('#smp-adpcm'); // ADPCM: twice the samples fit
+    setKnob('#smp-end', 9000);
+    expect(knob('#smp-end')).toBe(2766);
+    toggle('#smp-adpcm'); // ADPCM: twice the samples fit
     expect($('#smp-max').textContent).toContain('5534');
-    setVal('#smp-end', '9000');
-    expect($<HTMLInputElement>('#smp-end').value).toBe('5534');
-    setVal('#smp-start', '5533');
-    expect($<HTMLInputElement>('#smp-start').value).toBe('5532');
+    setKnob('#smp-end', 9000);
+    expect(knob('#smp-end')).toBe(5534);
+    expect(slotData(0).length).toBe(5534);
+    setKnob('#smp-start', 5533);
+    expect(knob('#smp-start')).toBe(5532);
     expect($('#smp-len').textContent).toContain('2 samples');
-    pick('#smp-adpcm'); // off again: the selection shrinks back into the budget
-    expect(Number($<HTMLInputElement>('#smp-end').value) - Number($<HTMLInputElement>('#smp-start').value)).toBeLessThanOrEqual(2766);
+    setKnob('#smp-start', 0);
+    toggle('#smp-adpcm'); // off again: the slot shrinks back into the budget
+    expect(slotData(0).length).toBeLessThanOrEqual(2766);
+    expect($('#smp-budget').textContent).toContain('32766 / 32767');
+  });
+});
+
+describe('SAMPLES popup — live edits', () => {
+  it('channel: clicking a label writes that channel to the slot; a mono file says "mono"', async () => {
+    const { $, load, slotData, channel, root, decode, select } = setup();
+    await load();
+    channel('left');
+    expect($<HTMLInputElement>('input[name="smp-channel"][value="left"]').checked).toBe(true);
+    expect(slotData(0)).toEqual([...conv('left')]);
+    channel('right');
+    expect(slotData(0)).toEqual([...conv('right')]);
+    expect($('#smp-mono').classList.contains('hidden')).toBe(true);
+    decode.mockImplementation(async () => ({ sampleRate: 16574, numberOfChannels: 1, length: N, getChannelData: () => LEFT }));
+    select(1);
+    await load();
+    const radios = [...root.querySelectorAll<HTMLInputElement>('input[name="smp-channel"]')];
+    expect(radios.every((r) => r.disabled)).toBe(true);
+    expect($('#smp-mono').classList.contains('hidden')).toBe(false);
   });
 
-  it('▶ and Space play exactly the trimmed range, 8-bit at the C-3 rate', async () => {
-    const { $, load, setVal, play } = setup();
+  it('rate is a knob (the shared component): range up to the source rate, the slot follows it', async () => {
+    const { $, load, slotData, setKnob, knob, knobMax } = setup();
     await load();
-    setVal('#smp-start', '100');
-    setVal('#smp-end', '1100');
+    expect($('#smp-rate .knob')).not.toBeNull();
+    expect(knob('#smp-rate')).toBe(16574);
+    expect(knobMax('#smp-rate')).toBe(16574);
+    setKnob('#smp-rate', 8287);
+    expect(slotData(0)).toEqual([...conv('mix', 8287)]);
+    expect(knob('#smp-end')).toBe(N / 2);
+    setKnob('#smp-rate', 99999); // above the source rate: clamped to it
+    expect(knob('#smp-rate')).toBe(16574);
+  });
+
+  it('a wave-view trim drag writes the slot live and is ONE undo step', async () => {
+    const { root, load, slotData, history, sealUndo } = setup();
+    await load();
+    const canvas = root.querySelector('#smp-wave canvas') as HTMLCanvasElement;
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 140, width: 1000, height: 140, x: 0, y: 0, toJSON: () => '' });
+    const m = (el: EventTarget, type: string, x: number): void => { el.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: 70, bubbles: true })); };
+    m(canvas, 'mousedown', 1000);
+    for (const x of [900, 800, 700]) m(document, 'mousemove', x);
+    expect(slotData(0).length).toBe(14000);
+    m(document, 'mouseup', 700);
+    expect(sealUndo).toHaveBeenCalled();
+    history.undo();
+    expect(slotData(0).length).toBe(N);
+  });
+
+  it('name: typing renames the slot live (one undo step); a taken name gets a number', async () => {
+    const p = emptyPatch();
+    p.importedSamples[3] = { name: 'kick', data: new Int8Array(10), adpcm: false };
+    const { $, load, model, history } = setup(p);
+    await load('loop.wav');
+    const name = $<HTMLInputElement>('#smp-name');
+    for (const v of ['k', 'ki', 'kick']) { name.value = v; name.dispatchEvent(new Event('input', { bubbles: true })); }
+    name.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(model.patch.importedSamples[0]!.name).toBe('kick 2');
+    expect(name.value).toBe('kick 2');
+    history.undo();
+    expect(model.patch.importedSamples[0]!.name).toBe('loop');
+  });
+});
+
+describe('SAMPLES popup — preview', () => {
+  it('▶ / Space play the slot as the Amiga will, at the note picked in the popup (default C-3)', async () => {
+    const { $, load, setKnob, play, played, pickNote } = setup();
+    await load();
+    setKnob('#smp-start', 100);
+    setKnob('#smp-end', 1100);
+    expect($('#smp-note').tagName).toBe('SELECT');
+    expect($('#smp-note').classList.contains('note-select')).toBe(true);
+    expect($('#smp-play').textContent).toContain('C-3');
     $<HTMLButtonElement>('#smp-play').click();
-    const audio = { rate: 16574, channels: [Float64Array.from(LEFT), Float64Array.from(RIGHT)] };
-    const want = convertSample(audio, 'mix', 16574).subarray(100, 1100);
-    expect(play).toHaveBeenCalledTimes(1);
-    const [s, rate] = play.mock.calls[0]! as [Int16Array, number];
-    expect(rate).toBe(16574);
-    expect([...s]).toEqual([...want].map((v) => v * 256));
+    expect(played()).toEqual({ s: x256(conv('mix').subarray(100, 1100)), rate: noteRateHz('C-3') });
+    pickNote('A-2');
+    expect($('#smp-play').textContent).toContain('A-2');
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true }));
     expect(play).toHaveBeenCalledTimes(2);
-    expect([...(play.mock.calls[1]![0] as Int16Array)]).toEqual([...s]);
+    expect(played()).toEqual({ s: x256(conv('mix').subarray(100, 1100)), rate: noteRateHz('A-2') });
   });
 
-  it('with ADPCM on, the preview is the ADPCM-decoded sound', async () => {
-    const { $, load, setVal, play, pick } = setup();
+  it('the popup note does not touch the stored rate', async () => {
+    const { load, pickNote, slotData, knob } = setup();
     await load();
-    setVal('#smp-end', '2000');
-    pick('#smp-adpcm');
+    pickNote('C-1');
+    expect(knob('#smp-rate')).toBe(16574);
+    expect(slotData(0)).toEqual([...conv('mix')]);
+  });
+
+  it('what plays follows the channel, the rate and ADPCM', async () => {
+    const { $, load, channel, setKnob, toggle, played } = setup();
+    await load();
+    setKnob('#smp-end', 2000);
+    channel('left');
     $<HTMLButtonElement>('#smp-play').click();
-    const audio = { rate: 16574, channels: [Float64Array.from(LEFT), Float64Array.from(RIGHT)] };
-    const want = adpcmRoundTrip(convertSample(audio, 'mix', 16574).slice(0, 2000));
-    expect([...(play.mock.calls[0]![0] as Int16Array)]).toEqual([...want].map((v) => v * 256));
+    expect(played().s).toEqual(x256(conv('left').subarray(0, 2000)));
+    setKnob('#smp-rate', 8287);
+    $<HTMLButtonElement>('#smp-play').click();
+    expect(played().s).toEqual(x256(conv('left', 8287).subarray(0, 1000)));
+    toggle('#smp-adpcm');
+    $<HTMLButtonElement>('#smp-play').click();
+    expect(played().s).toEqual(x256(adpcmRoundTrip(conv('left', 8287).slice(0, 1000))));
   });
 
   it('Space in the name field types a space instead of playing', async () => {
@@ -176,56 +301,117 @@ describe('SAMPLES popup — load, channel, rate, trim, play, save', () => {
     name.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true }));
     expect(play).not.toHaveBeenCalled();
   });
+});
 
-  it('Save writes the trimmed 8-bit data, the name and the ADPCM flag to the chosen slot', async () => {
-    const { root, $, load, setVal, model, pick } = setup();
-    await load('My Loop.wav.mp3');
-    (root.querySelector('tr[data-slot="7"]') as HTMLElement).click();
-    expect($('#smp-save').textContent).toContain('8');
-    setVal('#smp-start', '10');
-    setVal('#smp-end', '510');
-    setVal('#smp-name', 'loop A');
-    pick('#smp-adpcm');
-    $<HTMLButtonElement>('#smp-save').click();
-    const audio = { rate: 16574, channels: [Float64Array.from(LEFT), Float64Array.from(RIGHT)] };
-    const s = model.patch.importedSamples[7]!;
-    expect(s.name).toBe('loop A');
-    expect(s.adpcm).toBe(true);
-    expect([...s.data]).toEqual([...convertSample(audio, 'mix', 16574).subarray(10, 510)]);
-    expect(root.querySelector('tr[data-slot="7"]')!.textContent).toContain('500');
-  });
-
-  it('no intro paragraph: the panel copy is terse (the help modal explains)', () => {
-    const { root } = setup();
-    expect(root.textContent).not.toContain('Pick a slot, then load');
-    expect(root.querySelector('.samples-inner .size-breakdown-note')).toBeNull();
-  });
-
-  it('channel: clicking a label picks that channel (stereo source)', async () => {
-    const { $, root, load } = setup();
-    await load();
-    const label = [...root.querySelectorAll('.smp-group label')].find((l) => l.textContent!.trim() === 'left') as HTMLLabelElement;
-    label.click();
+describe('SAMPLES popup — selecting a slot loads it into the editor', () => {
+  it('restores channel, rate, trim, name and the source while its audio is in memory', async () => {
+    const { $, load, select, channel, setKnob, knob, slotData } = setup();
+    select(0);
+    await load('one.wav');
+    channel('left');
+    setKnob('#smp-rate', 8287);
+    setKnob('#smp-start', 200);
+    setKnob('#smp-end', 4000);
+    select(1);
+    await load('two.wav');
+    expect($<HTMLInputElement>('input[name="smp-channel"][value="mix"]').checked).toBe(true);
+    select(0);
     expect($<HTMLInputElement>('input[name="smp-channel"][value="left"]').checked).toBe(true);
-    expect($<HTMLInputElement>('input[name="smp-channel"][value="mix"]').checked).toBe(false);
-    expect($('#smp-mono').classList.contains('hidden')).toBe(true);
+    expect(knob('#smp-rate')).toBe(8287);
+    expect([knob('#smp-start'), knob('#smp-end')]).toEqual([200, 4000]);
+    expect($<HTMLInputElement>('#smp-name').value).toBe('one');
+    expect($('#smp-source').textContent).toContain('one.wav');
+    expect($('.smp-wave-meta').textContent).toContain(`len ${N / 2}`);
+    expect(slotData(0)).toEqual([...conv('left', 8287).subarray(200, 4000)]);
   });
 
-  it('channel: a mono source shows the radios disabled and says "mono" (not silently ignored)', async () => {
-    const { $, root, load, decode } = setup();
-    (decode as ReturnType<typeof vi.fn>).mockImplementation(async () => ({
-      sampleRate: 16574, numberOfChannels: 1, length: N, getChannelData: () => LEFT,
-    }));
+  it('a slot without its original audio shows its stored data to trim; channel and rate are disabled', () => {
+    const p = emptyPatch();
+    const stored = Int8Array.from({ length: 1000 }, (_, i) => (i % 200) - 100);
+    p.importedSamples[6] = { name: 'from file', data: stored, adpcm: false };
+    const { $, root, select, setKnob, knob, slotData } = setup(p);
+    select(6);
+    expect($('.smp-wave-meta').textContent).toContain('len 1000');
+    expect([knob('#smp-start'), knob('#smp-end')]).toEqual([0, 1000]);
+    expect($('#smp-source').textContent).toContain('stored');
+    expect([...root.querySelectorAll<HTMLInputElement>('input[name="smp-channel"]')].every((r) => r.disabled)).toBe(true);
+    expect($('#smp-rate').classList.contains('smp-off')).toBe(true);
+    expect($('#smp-rate').title).toMatch(/load the original audio/);
+    setKnob('#smp-end', 600);
+    expect(slotData(6)).toEqual([...stored.subarray(0, 600)]);
+    setKnob('#smp-end', 1000); // the stored data is still all there to un-trim
+    expect(slotData(6)).toEqual([...stored]);
+  });
+
+  it('an empty slot shows an empty editor with LOAD', () => {
+    const { $, select } = setup();
+    select(2);
+    expect($('.smp-wave-meta').textContent).toBe('(no sample)');
+    expect($('#smp-target').textContent).toBe('3');
+    expect($<HTMLButtonElement>('#smp-play').disabled).toBe(true);
+    expect($<HTMLInputElement>('#smp-name').disabled).toBe(true);
+  });
+
+  it('undo while the popup is open puts the editor back too', async () => {
+    const { load, setKnob, knob, history, sealUndo } = setup();
     await load();
-    const radios = [...root.querySelectorAll<HTMLInputElement>('input[name="smp-channel"]')];
-    expect(radios.every((r) => r.disabled)).toBe(true);
-    expect($('#smp-mono').classList.contains('hidden')).toBe(false);
-    expect($('#smp-mono').textContent).toBe('mono');
+    setKnob('#smp-end', 5000);
+    sealUndo();
+    setKnob('#smp-end', 3000);
+    history.undo();
+    expect(knob('#smp-end')).toBe(5000);
   });
 
   it('Escape closes the popup', () => {
     const { modal } = setup();
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     expect(modal.isOpen()).toBe(false);
+  });
+});
+
+describe('SAMPLES popup — drag a sample to another slot', () => {
+  const ptr = (type: string, x: number, y: number): Event => {
+    const Ctor = (globalThis as unknown as { PointerEvent?: typeof MouseEvent }).PointerEvent ?? MouseEvent;
+    const e = new Ctor(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+    if (!('pointerId' in e) || (e as PointerEvent).pointerId === undefined) Object.defineProperty(e, 'pointerId', { value: 7 });
+    return e;
+  };
+  /** Drag slot `a`'s ⠿ handle and drop it on slot `b` (elementFromPoint stubbed: jsdom has no layout). */
+  const dragDrop = (s: ReturnType<typeof setup>, a: number, b: number): void => {
+    const target = s.row(b).querySelector('.smp-name') as HTMLElement;
+    (document as unknown as { elementFromPoint: (x: number, y: number) => Element | null }).elementFromPoint = () => target;
+    (s.row(a).querySelector('.smp-drag') as HTMLElement).dispatchEvent(ptr('pointerdown', 10, 10));
+    document.dispatchEvent(ptr('pointermove', 10, 50));
+    expect(s.row(b).classList.contains('smp-drop')).toBe(true);
+    document.dispatchEvent(ptr('pointerup', 10, 50));
+  };
+
+  it('dropping slot A on slot B swaps them, remaps the imported ops, one undo step; the session source follows', async () => {
+    const p = emptyPatch();
+    p.importedSamples[5] = { name: 'hat', data: Int8Array.of(1, 2, 3, 4), adpcm: false };
+    p.instruments[0] = { ...p.instruments[0]!, sampleLength: 64, slots: [{ ...emptySlot(), fn: 20, gain: 0, outVar: 1 }] };
+    const s = setup(p);
+    s.select(0);
+    await s.load('one.wav');
+    s.channel('left');
+    dragDrop(s, 0, 5);
+    expect(s.model.patch.importedSamples[5]!.name).toBe('one');
+    expect(s.model.patch.importedSamples[0]!.name).toBe('hat');
+    expect(s.model.patch.instruments[0]!.slots[0]!.gain).toBe(5);
+    expect(s.row(5).classList.contains('smp-selected')).toBe(true); // the selection follows the sample
+    expect(s.$<HTMLInputElement>('input[name="smp-channel"][value="left"]').checked).toBe(true);
+    expect(s.$('#smp-source').textContent).toContain('one.wav');
+    s.history.undo();
+    expect(s.model.patch.importedSamples[0]!.name).toBe('one');
+    expect(s.model.patch.instruments[0]!.slots[0]!.gain).toBe(0);
+  });
+
+  it('a drop on an empty slot is a move; an empty slot has no handle', async () => {
+    const s = setup();
+    await s.load('one.wav');
+    expect(s.row(3).querySelector('.smp-drag')!.textContent).toBe('');
+    dragDrop(s, 0, 3);
+    expect(s.slotData(3).length).toBe(N);
+    expect(s.slotData(0).length).toBe(0);
   });
 });
