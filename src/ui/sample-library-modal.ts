@@ -21,7 +21,7 @@
 // toggle, ✕ / click-outside / Esc to close). The pipeline is in sample-import.ts.
 import type { PatchModel } from '../patch/model';
 import { N_IMPORTS } from '../patch/types';
-import { IMPORT_BUDGET, maxImportLength, storedImportLength, totalStoredImportLength } from '../patch/queries';
+import { IMPORT_BUDGET, MAX_IMPORT_LENGTH, storedImportLength, totalStoredImportLength } from '../patch/queries';
 import { adpcmPackedLength, importPlaybackData } from '../dsp/adpcm';
 import { makeWaveViewer, type WaveViewer } from './wave-viewer';
 import { makeKnob, type Knob } from './knob';
@@ -35,7 +35,7 @@ import {
   clampTrim, decodeAudioFile, maxTargetRate, MIN_TARGET_RATE, DEFAULT_TARGET_RATE,
 } from './sample-import';
 import {
-  SampleSession, type SlotEdit, clampedTo, fileEdit, storedEdit, trimmedData, withChannel, withRate, withTrim,
+  SampleSession, type SlotEdit, fileEdit, storedEdit, trimmedData, withChannel, withRate, withTrim,
 } from './sample-session';
 
 export interface SampleLibraryModal {
@@ -76,6 +76,7 @@ function bodyHtml(): string {
           </table>
         </div>
         <div class="smp-budget-row">import budget: <strong id="smp-budget"></strong> <span class="size-dim">bytes (ADPCM counts half)</span></div>
+        <div id="smp-over-msg" class="smp-error hidden" role="alert"></div>
       </section>
       <section class="smp-editor">
         <div class="smp-load-row">
@@ -132,6 +133,7 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
   const rowsEl = q<HTMLElement>('smp-rows');
   const listEl = q<HTMLElement>('smp-list');
   const budgetEl = q<HTMLElement>('smp-budget');
+  const overMsg = q<HTMLElement>('smp-over-msg');
   const fileEl = q<HTMLInputElement>('smp-file');
   const targetEl = q<HTMLElement>('smp-target');
   const sourceEl = q<HTMLElement>('smp-source');
@@ -166,7 +168,10 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     return k < 0 ? 0 : k;
   };
   const target = (): number => slot ?? firstEmpty();
-  const maxLen = (k = target()): number => maxImportLength(model.patch, k, imp(k).adpcm);
+  // Only the per-sample limit stops a trim; the 32767-byte block total is not
+  // enforced by trimming — going over is shown here and refused by EXPORT.
+  const SLOT_MAX = MAX_IMPORT_LENGTH - (MAX_IMPORT_LENGTH & 1);
+  const maxLen = (_k?: number): number => SLOT_MAX;
 
   const showError = (msg: string): void => { errorEl.textContent = msg; };
 
@@ -193,6 +198,10 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     const total = totalStoredImportLength(p);
     budgetEl.textContent = `${total} / ${IMPORT_BUDGET}`;
     budgetEl.classList.toggle('smp-over', total > IMPORT_BUDGET);
+    overMsg.classList.toggle('hidden', total <= IMPORT_BUDGET);
+    overMsg.textContent = total > IMPORT_BUDGET
+      ? `Sample block too big: ${total} bytes (max ${IMPORT_BUDGET}). EXPORT refuses the code until you shorten, ADPCM or clear slots.`
+      : '';
     targetEl.textContent = String(target() + 1);
   };
 
@@ -409,20 +418,10 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     scrollToSlot(k);
   }, { passive: false });
 
-  /** ADPCM on / off for a slot; the selected slot's trim shrinks back into the budget. */
+  /** ADPCM on / off for a slot (the data stays; going over the budget is only reported). */
   const setAdpcm = (k: number, on: boolean): void => {
-    const s = imp(k);
-    const shrunk = k === slot && edit && !on ? clampedTo(edit, maxImportLength(model.patch, k, false)) : null;
     writing = true;
-    try {
-      if (shrunk && shrunk.trim.end - shrunk.trim.start < edit!.trim.end - edit!.trim.start) {
-        session.remember(k, shrunk);
-        edit = shrunk;
-        model.setImport(k, { name: s.name, data: trimmedData(shrunk), adpcm: false });
-      } else {
-        model.setImportAdpcm(k, on);
-      }
-    } finally { writing = false; }
+    try { model.setImportAdpcm(k, on); } finally { writing = false; }
     renderRows();
     if (k === slot) showEditor();
   };

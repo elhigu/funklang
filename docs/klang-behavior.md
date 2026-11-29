@@ -198,8 +198,12 @@ Derived:
   resampled, so a WAV imported at its own rate, mixed, is byte-identical to V1.5's
   import. 8-bit conversion is V1.5 `To8Bit` (round half away from zero, clamp).
 - **Trim**: start / end handles in the wave view (and number fields); the
-  selection is ≥ 2 samples, always even, ≤ min(65535, what the budget leaves for
-  the slot, ADPCM counting half) — the handles stop there.
+  selection is ≥ 2 samples, always even, ≤ 65534 (the per-sample limit).
+  *"those should not autotrim but the system should complain if user tries to add
+  too many samples and not allow to export and give error about too big sample
+  block"*: going over the 32767-byte block is allowed while editing; the popup
+  shows "Sample block too big" and EXPORT refuses `.asm` / `.bin` / UNZ / ARM /
+  `Isamp.raw` until it fits (V1.5 only turns the total red).
 - **Space / ▶** play the trimmed part at the C-3 rate, 8-bit, ADPCM-decoded when
   ADPCM is on. **Save** stores it in the selected slot with the typed name (a
   name another slot uses gets a number — V1.5 `RenameImport` refuses duplicates);
@@ -231,7 +235,7 @@ Derived:
   to: the rate (2000 Hz … max(16574, the file's rate), pow scale, default 16574)
   and the trim start / end are knobs. The name stays a text field.
 - **Load** writes the selected slot at once (no Save): mixed, 16574 Hz, the whole
-  file clamped to the budget, named after the file; nothing selected = the first
+  file (up to 65534 samples, not clamped to the budget), named after the file; nothing selected = the first
   empty slot (slot 1 when none is empty). One undo step.
 - **Live edits**: channel, rate, trim, ADPCM and name write the slot as they
   change; one undo step per gesture (a drag, a knob move, a typed name).

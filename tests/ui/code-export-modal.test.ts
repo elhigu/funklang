@@ -56,6 +56,40 @@ describe('code export modal · V1.5 CanExport', () => {
   });
 });
 
+describe('code export modal · the sample block budget', () => {
+  beforeEach(() => { document.body.innerHTML = ''; });
+
+  it('refuses the code exports while the imports are over 32767 bytes ("Sample block too big"); sample files stay', () => {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const p = emptyPatch();
+    p.instruments[0]!.name = 'saw'; p.instruments[0]!.sampleLength = 1000;
+    p.instruments[0]!.slots = [{ ...emptySlot(), fn: 2, outVar: 1, freqVal: 500, gainVal: 64 }];
+    p.importedSamples[0]!.data = new Int8Array(30000);
+    p.importedSamples[1]!.data = new Int8Array(4000);
+    mountCodeExportModal(root).open(p);
+    for (const id of ['dl-asm', 'dl-bin', 'dl-asm16', 'dl-asm-arm', 'dl-isamp']) {
+      expect((root.querySelector(`#${id}`) as HTMLButtonElement).disabled, id).toBe(true);
+    }
+    const text = root.querySelector('.code-export-inner')!.textContent ?? '';
+    expect(text).toContain('Sample block too big: 34000 bytes (max 32767)');
+    expect((root.querySelector('#dl-mod') as HTMLButtonElement).disabled).toBe(false);
+    expect((root.querySelector('#dl-wav') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('ADPCM slots count half: 30000 + 2×2000 ADPCM fits', () => {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const p = emptyPatch();
+    p.importedSamples[0]!.data = new Int8Array(30000);
+    p.importedSamples[1]!.data = new Int8Array(4000);
+    p.importedSamples[1]!.adpcm = true;
+    mountCodeExportModal(root).open(p);
+    expect(root.querySelector('.code-export-inner')!.textContent).not.toContain('Sample block too big');
+    expect((root.querySelector('#dl-asm') as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
 describe('code export modal · external sample data (Isamp.raw)', () => {
   let root: HTMLElement;
   beforeEach(() => {

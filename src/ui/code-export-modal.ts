@@ -15,7 +15,7 @@ import { emitMod } from '../codegen/mod';
 import { assembleBin } from '../asm/assemble-bin';
 import { fmtBytes } from './format';
 import { buildImportedSamples } from '../asm/isamp';
-import { totalStoredImportLength } from '../patch/queries';
+import { IMPORT_BUDGET, totalStoredImportLength } from '../patch/queries';
 import { sampleExportsHtml, wireSampleExports } from './export-samples';
 
 export interface CodeExportModal {
@@ -51,6 +51,12 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
     const errors = patchSlotErrors(patch);
     let asm = '';
     let failure = errors.length > 0 ? `Error in instruments:\n${errors.join('\n')}` : '';
+    // funklang's check (V1.5 only turns the total red): the imports must fit the
+    // 32767-byte sample block of the exe.
+    const block = totalStoredImportLength(patch);
+    if (!failure && block > IMPORT_BUDGET) {
+      failure = `Sample block too big: ${block} bytes (max ${IMPORT_BUDGET}). Shorten, ADPCM or clear slots in SAMPLES.`;
+    }
     if (!failure) {
       try { asm = emitAkGenerate(patch); } catch (e) { failure = (e as Error).message; }
     }
@@ -107,14 +113,16 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
     // .mod / .xm / .wav are built on demand (they render the patch) so the modal opens fast.
     (overlay.querySelector('#dl-mod') as HTMLButtonElement).addEventListener('click', () => download('exemusic.mod', emitMod(patch), 'application/octet-stream'));
     wireSampleExports(overlay, patch, activeIdx);
-    overlay.querySelector('#dl-isamp')?.addEventListener('click', () =>
+    const isampBtn = overlay.querySelector('#dl-isamp') as HTMLButtonElement | null;
+    if (isampBtn && block > IMPORT_BUDGET) { isampBtn.disabled = true; isampBtn.title = failure; }
+    else isampBtn?.addEventListener('click', () =>
       download('Isamp.raw', buildImportedSamples(patch), 'application/octet-stream'));
     overlay.classList.remove('hidden');
 
     // Assemble async (loads vasm-WASM); fill in exact size + enable .bin download.
     const sizeEl = overlay.querySelector('#code-export-size') as HTMLElement;
     const binBtn = overlay.querySelector('#dl-bin') as HTMLButtonElement;
-    if (failure) { sizeEl.textContent = 'not available (fix the red instruments)'; return; }
+    if (failure) { sizeEl.textContent = block > IMPORT_BUDGET ? 'not available (sample block too big)' : 'not available (fix the red instruments)'; return; }
     void assembleBin(patch, { format: 'bin' }).then((r) => {
       if (!isOpen()) return;
       if (r.ok) {

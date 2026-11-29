@@ -223,28 +223,31 @@ describe('SAMPLES popup — loading writes the slot', () => {
     expect(model.patch.importedSamples[3]!.data.length).toBe(0);
   });
 
-  it('the budget: other slots count, an ADPCM slot counts half; the trim stops there', async () => {
+  it('over the budget nothing is trimmed for you: the popup says the sample block is too big', async () => {
     const p = emptyPatch();
     p.importedSamples[5] = { name: 'big', data: new Int8Array(30000), adpcm: false };
     const { $, load, select, slotData, setKnob, knob, toggle } = setup(p);
+    const over = (): boolean => !$('#smp-over-msg').classList.contains('hidden');
     select(0);
+    expect(over()).toBe(false);
     await load();
-    expect(slotData(0).length).toBe(2766); // 32767 − 30000, even
-    expect($('#smp-max').textContent).toContain('2766');
+    expect(slotData(0).length).toBe(N); // all of it: no autotrim to the budget
+    expect($('#smp-budget').textContent).toContain(`${30000 + N} / 32767`);
+    expect($('#smp-budget').classList.contains('smp-over')).toBe(true);
+    expect(over()).toBe(true);
+    expect($('#smp-over-msg').textContent).toContain('Sample block too big');
+    expect($('#smp-max').textContent).toContain('65534'); // only the per-sample limit
     setKnob('#smp-end', 9000);
-    expect(knob('#smp-end')).toBe(2766);
-    toggle('#smp-adpcm'); // ADPCM: twice the samples fit
-    expect($('#smp-max').textContent).toContain('5534');
-    setKnob('#smp-end', 9000);
-    expect(knob('#smp-end')).toBe(5534);
-    expect(slotData(0).length).toBe(5534);
-    setKnob('#smp-start', 5533);
-    expect(knob('#smp-start')).toBe(5532);
-    expect($('#smp-len').textContent).toContain('2 samples');
-    setKnob('#smp-start', 0);
-    toggle('#smp-adpcm'); // off again: the slot shrinks back into the budget
-    expect(slotData(0).length).toBeLessThanOrEqual(2766);
-    expect($('#smp-budget').textContent).toContain('32766 / 32767');
+    expect(knob('#smp-end')).toBe(9000);
+    expect(over()).toBe(true); // 39000
+    toggle('#smp-adpcm'); // stored 4500 → 34500, still over
+    expect(over()).toBe(true);
+    setKnob('#smp-end', 4000); // ADPCM 2000 → 32000: fits
+    expect(over()).toBe(false);
+    expect($('#smp-budget').classList.contains('smp-over')).toBe(false);
+    toggle('#smp-adpcm'); // off: the slot keeps its 4000 samples (no shrink) and the block is too big again
+    expect(slotData(0).length).toBe(4000);
+    expect(over()).toBe(true);
   });
 });
 

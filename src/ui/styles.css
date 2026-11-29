@@ -1557,7 +1557,7 @@
      make this sticky header see-through; dim it with colour instead. */
   .smp-list thead th { position: sticky; top: 0; background: #11141a; z-index: 2; opacity: 1; color: var(--fg-1); }
   .smp-list .smp-table { margin: 0; }
-  #smp-mono.hidden, .smp-channel.hidden, .smp-rate-row.hidden, #smp-trim.hidden { display: none; }
+  #smp-mono.hidden, .smp-channel.hidden, .smp-rate-row.hidden, #smp-trim.hidden, #smp-over-msg.hidden { display: none; }
   .smp-table td, .smp-table th { padding: 1px 6px; }
   .smp-table tbody tr { cursor: pointer; user-select: none; }
   .smp-table tr.smp-selected td { background: var(--amber-glow); color: var(--fg-0); }
