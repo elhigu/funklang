@@ -35,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **SAMPLES — a sample library** (top menu; works on a phone): the patch's 12
   import slots with their names, lengths, ADPCM flags and the 32767-byte import
   budget. Load any audio the browser can decode (WAV, MP3, OGG, FLAC, M4A …) or a
-  RAW file, pick left / right / mixed and the rate (16574 Hz = original pitch at
+  RAW file, pick left / right / mixed (a mono file says so) and the rate (16574 Hz = original pitch at
   C-3; lower = faster and smaller, higher = slower), trim it with start / end
   handles in the wave view (clamped to the budget), hear the trimmed part as the
   Amiga will (Space / ▶, ADPCM-decoded when on) and save it to a slot. The

@@ -63,3 +63,19 @@ for (const vp of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'phone'
     await expect(page.locator('#samples-overlay')).toHaveClass(/hidden/);
   });
 }
+
+for (const vp of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'phone', width: 390, height: 844 }]) {
+  test(`SAMPLES: the mouse wheel over the slot list scrolls the list (${vp.name})`, async ({ page }) => {
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await openSamples(page);
+    const list = page.locator('#smp-list');
+    const dims = await list.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, oy: getComputedStyle(el).overflowY }));
+    expect(dims.oy).toBe('auto');
+    expect(dims.sh).toBeGreaterThan(dims.ch); // a bounded region: 12 rows don't all fit
+    const box = (await page.locator('#smp-rows tr[data-slot="1"]').boundingBox())!;
+    await page.mouse.move(box.x + 30, box.y + box.height / 2);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await expect(page.locator('#smp-rows tr[data-slot="11"]')).toBeInViewport();
+  });
+}

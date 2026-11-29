@@ -59,15 +59,13 @@ function bodyHtml(): string {
   return `
     <div class="size-breakdown-inner samples-inner" role="document">
       <header><h2>SAMPLES</h2><button id="smp-close" aria-label="Close">✕</button></header>
-      <p class="size-breakdown-note">The patch's 12 import slots (AmigaKlang V1.5), played by the
-      <strong>imported</strong> op. They are stored in the Amiga exe, so all of them together get
-      <strong>32767 bytes</strong>; an <strong>ADPCM</strong> slot is stored 4-bit and counts half
-      (the patch keeps the 8-bit sample). Pick a slot, then load a sound into it.</p>
       <section>
-        <table class="smp-table">
-          <thead><tr><th>#</th><th>name</th><th class="num">length</th><th>ADPCM</th><th class="num">bytes</th><th></th></tr></thead>
-          <tbody id="smp-rows"></tbody>
-        </table>
+        <div id="smp-list" class="smp-list">
+          <table class="smp-table">
+            <thead><tr><th>#</th><th>name</th><th class="num">length</th><th>ADPCM</th><th class="num">bytes</th><th></th></tr></thead>
+            <tbody id="smp-rows"></tbody>
+          </table>
+        </div>
         <div class="smp-budget-row">import budget: <strong id="smp-budget"></strong> <span class="size-dim">bytes (ADPCM counts half)</span></div>
       </section>
       <section class="smp-load-row">
@@ -84,6 +82,7 @@ function bodyHtml(): string {
             <label><input type="radio" name="smp-channel" value="mix" checked> mixed</label>
             <label><input type="radio" name="smp-channel" value="left"> left</label>
             <label><input type="radio" name="smp-channel" value="right"> right</label>
+            <span id="smp-mono" class="size-dim hidden" title="The file has one channel">mono</span>
           </span>
           <span class="smp-group" title="The rate the sample is stored at. 16574 Hz = its original pitch at C-3; lower = fewer bytes and faster / higher at C-3; higher (up to the file's rate) = slower / lower">rate
             <input id="smp-rate" type="number" inputmode="numeric" min="${MIN_TARGET_RATE}" step="1" value="${DEFAULT_TARGET_RATE}"> Hz
@@ -273,10 +272,12 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     pending = { fileName: name, audio, channel: 'mix', rate, adpcm: false, data: new Int8Array(0), trim: null };
     const nch = audio.channels.length;
     sourceEl.textContent = `${name} · ${audio.rate} Hz · ${nch} ch · ${(audio.channels[0]!.length / audio.rate).toFixed(2)} s`;
+    // A mono file has one channel to take: every radio is disabled and "mono" says why.
     for (const r of overlay.querySelectorAll<HTMLInputElement>('input[name="smp-channel"]')) {
       r.checked = r.value === 'mix';
-      r.disabled = nch < 2 && r.value !== 'mix';
+      r.disabled = nch < 2;
     }
+    q<HTMLElement>('smp-mono').classList.toggle('hidden', nch >= 2);
     rateEl.max = String(maxTargetRate(audio.rate));
     rateEl.value = String(rate);
     adpcmEl.checked = false;

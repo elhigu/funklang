@@ -195,6 +195,34 @@ describe('SAMPLES popup — load, channel, rate, trim, play, save', () => {
     expect(root.querySelector('tr[data-slot="7"]')!.textContent).toContain('500');
   });
 
+  it('no intro paragraph: the panel copy is terse (the help modal explains)', () => {
+    const { root } = setup();
+    expect(root.textContent).not.toContain('Pick a slot, then load');
+    expect(root.querySelector('.samples-inner .size-breakdown-note')).toBeNull();
+  });
+
+  it('channel: clicking a label picks that channel (stereo source)', async () => {
+    const { $, root, load } = setup();
+    await load();
+    const label = [...root.querySelectorAll('.smp-group label')].find((l) => l.textContent!.trim() === 'left') as HTMLLabelElement;
+    label.click();
+    expect($<HTMLInputElement>('input[name="smp-channel"][value="left"]').checked).toBe(true);
+    expect($<HTMLInputElement>('input[name="smp-channel"][value="mix"]').checked).toBe(false);
+    expect($('#smp-mono').classList.contains('hidden')).toBe(true);
+  });
+
+  it('channel: a mono source shows the radios disabled and says "mono" (not silently ignored)', async () => {
+    const { $, root, load, decode } = setup();
+    (decode as ReturnType<typeof vi.fn>).mockImplementation(async () => ({
+      sampleRate: 16574, numberOfChannels: 1, length: N, getChannelData: () => LEFT,
+    }));
+    await load();
+    const radios = [...root.querySelectorAll<HTMLInputElement>('input[name="smp-channel"]')];
+    expect(radios.every((r) => r.disabled)).toBe(true);
+    expect($('#smp-mono').classList.contains('hidden')).toBe(false);
+    expect($('#smp-mono').textContent).toBe('mono');
+  });
+
   it('Escape closes the popup', () => {
     const { modal } = setup();
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
