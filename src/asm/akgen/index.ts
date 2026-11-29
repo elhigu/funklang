@@ -59,3 +59,13 @@ export function emitAkGenerate(patch: Patch): string {
     return dispatchOp(state, stmt, output, inputs);
   });
 }
+
+/** aklang2asm 1.23 `-unz` (exemusic16.asm). */
+export function emitAkGenerateUnz(_patch: Patch): string {
+  throw new Error('akgen: -unz not implemented');
+}
+
+/** aklang2asm 1.23 `-arm` (arcmusic.asm). */
+export function emitArmGenerate(_patch: Patch, _source = 'script.txt'): string {
+  throw new Error('akgen: -arm not implemented');
+}
