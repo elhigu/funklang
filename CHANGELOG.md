@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-11-29
+
+funklang now mirrors **AmigaKlang V1.5 / Aklang2Asm 1.23**: bit-exact audio, byte-exact `.asm` / `.bin`, V1.5's files, ops, sample library and exports (the version follows AmigaKlang's).
+
 ### Added
 - **AmigaKlang V1.5 `.akp` / `.aki` files load and save intact.** The V1.5
   sections — Sample Mixer patterns, import slots 9–12 and their ADPCM flags,
