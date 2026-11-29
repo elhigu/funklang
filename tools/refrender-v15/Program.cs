@@ -3,11 +3,16 @@
 //   wide   : 31 x (int32 LE length, length int16 LE)   — Renderer.RenderWide 16-bit samples
 //   script : ExeCreator.BuildScript text (the script.txt fed to aklang2asm)
 //   save   : the .akp bytes V1.5 writes after loading the patch (PatchFile.SavePatch)
+// Usage: RefRenderV15 bytebeat <formulas.json>
+//   for each formula of the JSON string array: int32 ok (1/0), str (ok: the parsed tree in prefix form after
+//   V1.5's constant folding, else the TryParse error), str Bytebeat.Compact(formula), and when ok 65536 x
+//   uint16 Bytebeat.Eval for t = 0..65535. str = int32 LE byte length + UTF-8 bytes.
 // Usage: RefRenderV15 make-fixtures <outDir>
 //   writes V1.5 .akp / .aki files that exercise the V1.5 file sections (patterns, imports 9-12 +
 //   ADPCM flags, bytebeat formulas, exe text), built with AmigaKlang.Core's own API and saved by
 //   PatchFile.SavePatch / SaveInstrument — so the bytes are the real V1.5 writer's.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using AmigaKlang.Core;
@@ -18,8 +23,13 @@ internal static class Program
     {
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("usage: RefRenderV15 render|wide|script|save <patch.akp> | make-fixtures <outDir>");
+            Console.Error.WriteLine("usage: RefRenderV15 render|wide|script|save <patch.akp> | bytebeat <formulas.json> | make-fixtures <outDir>");
             return 2;
+        }
+        if (args[0] == "bytebeat")
+        {
+            BytebeatDump(args[1]);
+            return 0;
         }
         if (args[0] == "make-fixtures")
         {
@@ -75,6 +85,43 @@ internal static class Program
         w.Flush();
         return 0;
     }
+
+    private static void WriteStr(BinaryWriter w, string s)
+    {
+        byte[] b = Encoding.UTF8.GetBytes(s ?? "");
+        w.Write(b.Length);
+        w.Write(b);
+    }
+
+    private static string Tree(Bytebeat.Node n)
+    {
+        switch (n.Op)
+        {
+            case Bytebeat.Op.Const: return "#" + n.Value;
+            case Bytebeat.Op.T: return "t";
+        }
+        var parts = new List<string> { n.Op.ToString() };
+        if (n.A != null) parts.Add(Tree(n.A));
+        if (n.B != null) parts.Add(Tree(n.B));
+        if (n.C != null) parts.Add(Tree(n.C));
+        return "(" + string.Join(" ", parts) + ")";
+    }
+
+    private static void BytebeatDump(string jsonPath)
+    {
+        string[] formulas = System.Text.Json.JsonSerializer.Deserialize<string[]>(File.ReadAllText(jsonPath, Encoding.UTF8));
+        using var stdout = Console.OpenStandardOutput();
+        using var w = new BinaryWriter(stdout);
+        foreach (string f in formulas)
+        {
+            bool ok = Bytebeat.TryParse(f, out Bytebeat.Node node, out string error);
+            w.Write(ok ? 1 : 0);
+            WriteStr(w, ok ? Tree(node) : error);
+            WriteStr(w, Bytebeat.Compact(f));
+            if (ok) for (int t = 0; t < 65536; t++) w.Write(Bytebeat.Eval(node, (ushort)t));
+        }
+        w.Flush();
+    }
 }
 
 internal static class Fixtures
@@ -108,6 +155,16 @@ internal static class Fixtures
     {
         Op(p, j, i, 26, outVar, gainVal: gainVal);
         p.formulas[j, i] = formula;
+    }
+
+    private static void Mixer(Patch p, int j, int i, int outVar, int gainVal)
+    {
+        Op(p, j, i, 25, outVar, gainVal: gainVal);
+    }
+
+    private static void Note(Patch p, int pattern, int row, int track, int note, int instrument, int volume)
+    {
+        p.patterns[pattern].Cells[row, track] = new Cell { Note = (byte)note, Instrument = (byte)instrument, Volume = (byte)volume };
     }
 
     private static void Save(string dir, string file, Patch p)
@@ -246,6 +303,222 @@ internal static class Fixtures
             SaveAki(dir, "bytebeat.aki", p, 4);
             Ins(p, 5, "plain aki", 3000); Op(p, 5, 0, 5, 1, freqVal: 200, gainVal: 70);
             SaveAki(dir, "plain.aki", p, 5);
+        }
+
+        Phase3Bytebeat(dir);
+        Phase3Mixer(dir);
+    }
+
+    // ── Phase 3: bytebeat (26) — the V1.5 examples, every operator, gains, bad formulas ──
+    private static readonly string[] OperatorFormulas = new string[]
+    {
+        "t", "t*3", "t/3", "t%7", "t+100", "t-1", "t<<1", "t>>1", "t&0x55", "t^t>>3", "t|t>>9",
+        "t<1000", "t<=1000", "t>1000", "t>=1000", "t==1000", "t!=1000", "t&&t>>12", "t||t>>12",
+        "(t>>8)&&0", "(t>>8)&&1", "(t>>8)||0", "(t>>8)||5",
+        "t/0", "t%0", "t/(t&7)", "t%(t>>8)", "100/(t>>10)", "t<<16", "t>>16", "t<<17", "t>>40", "t<<64",
+        "t<<(t>>12)", "t>>(t>>11)", "t<<9", "t>>9", "t<<8", "t>>15", "t<<0", "t>>0",
+        "-t", "~t", "!t", "+t", "-(t>>4)", "~t*3", "!(t&256)*200", "--t", "!!t*99",
+        "t*(t>>5|t>>8)>>(t>>16)", "t>2000?t*2:t/2", "t&4096?t*3:t>>1", "t<500?1:t<1000?t:t>>2",
+        "(t&1?t:t>>2)*(t&256?3:5)", "1?t:t*2", "0?t:t*5", "(3+4)*t", "t*(1?2:3)", "t*(0?2:3)",
+        "65535&t", "0xFFFF^t", "0X7f*t", "0x0", "t*0x1F", "65535*t", "t*128", "t*127", "t+255",
+        "t*(t>>11&t>>8&123&t>>3)", "(t*t)>>8", "t*t*t>>10", "t%255*t", "(t^t>>4)-(t>>7)",
+        "((t>>2)*(t>>3))&255|t>>5", "t*((t>>9|t>>13)&15)&129", "t>>4|t*t", "t&t>>8", "(t>>6|t|t>>(t>>16))*10+((t>>11)&7)",
+        "t*(((t>>11)&3)+1)%256", "(t>>3)*(t>>5)/((t>>7)+1)", "t<=t>>1", "t>=(t<<1)", "t==t", "t!=t",
+    };
+
+    private static void Phase3Bytebeat(string dir)
+    {
+        // The six V1.5 examples (Bytebeat.Examples), gain 128.
+        {
+            var p = new Patch();
+            for (int k = 0; k < AmigaKlang.Core.Bytebeat.Examples.Length; k++)
+            {
+                Ins(p, k, "example " + (k + 1), 16000);
+                Bytebeat(p, k, 0, 1, 128, AmigaKlang.Core.Bytebeat.Examples[k]);
+            }
+            Save(dir, "bytebeat-examples.akp", p);
+        }
+
+        // Every operator; 30 instruments per file.
+        for (int f = 0; f * 30 < OperatorFormulas.Length; f++)
+        {
+            var p = new Patch();
+            for (int k = 0; k < 30 && f * 30 + k < OperatorFormulas.Length; k++)
+            {
+                Ins(p, k, "op " + (f * 30 + k), 6000);
+                Bytebeat(p, k, 0, 1, 128, OperatorFormulas[f * 30 + k]);
+            }
+            Save(dir, "bytebeat-ops" + (f + 1) + ".akp", p);
+        }
+
+        // Gains: every power of two (aklang2asm's shift path), odd constants, > 128, and v1-v4 sources.
+        {
+            var p = new Patch();
+            int[] gains = { 0, 1, 2, 4, 8, 16, 32, 64, 100, 127, 128, 129, 200, 255, 3, 77 };
+            for (int k = 0; k < gains.Length; k++)
+            {
+                Ins(p, k, "gain " + gains[k], 3000);
+                Bytebeat(p, k, 0, 1, gains[k], "t*(t>>5|t>>8)");
+            }
+            // gain from v2 (an envelope / saw), from v3 written LATER (feedback), and from v4 = constant via add.
+            Ins(p, 16, "gain v2 saw", 8000);
+            Op(p, 16, 0, 2, 2, freqVal: 300, gainVal: 128);
+            Bytebeat(p, 16, 1, 1, 0, "t*(42&t>>10)"); p.arraygain[16, 1] = 2;
+            Ins(p, 17, "gain v3 feedback", 8000);
+            Bytebeat(p, 17, 0, 1, 0, "t>>2^t>>5"); p.arraygain[17, 0] = 3;
+            Op(p, 17, 1, 8, 3, gain: 0, gainVal: 128, val1: 0, val2: 0); p.arrayval1value[17, 1] = 30; p.arrayval2value[17, 1] = 0;
+            Ins(p, 18, "gain v4 const", 4000);
+            Op(p, 18, 0, 9, 4, val1: 0, val2: 0); p.arrayval2value[18, 0] = 0x0153; // add: v4 = 0x153 -> (byte) 0x53
+            Bytebeat(p, 18, 1, 1, 0, "t*3"); p.arraygain[18, 1] = 4;
+            Ins(p, 19, "gain v1 self", 4000);
+            Op(p, 19, 0, 4, 1, freqVal: 900, gainVal: 100);
+            Bytebeat(p, 19, 1, 1, 0, "t*5&t>>7"); p.arraygain[19, 1] = 1;
+            Save(dir, "bytebeat-gain.akp", p);
+        }
+
+        // Bytebeat into v2 / v3 mixed by later ops, a bytebeat writing no variable, two in one instrument,
+        // the formula in slot 16 (no loop generator), and one before a loop generator.
+        {
+            var p = new Patch();
+            Ins(p, 0, "mix", 10000);
+            Bytebeat(p, 0, 0, 2, 128, "t*(t>>5|t>>8)");
+            Bytebeat(p, 0, 1, 3, 64, "(t>>4)&t");
+            Op(p, 0, 2, 9, 1, val1: 2, val2: 3);
+            Ins(p, 1, "no var", 4000);
+            Bytebeat(p, 1, 0, 0, 128, "t*7");
+            Op(p, 1, 1, 2, 1, freqVal: 500, gainVal: 64);
+            Ins(p, 2, "slot 16", 4000);
+            Bytebeat(p, 2, 15, 1, 128, "t>>3|t*9");
+            Ins(p, 3, "looped", 12000);
+            Bytebeat(p, 3, 0, 1, 128, "t*(t>>11&t>>8&123&t>>3)");
+            Op(p, 3, 15, 22, 1);
+            p.loopoffset[3] = 4000; p.looplength[3] = 8000;
+            Ins(p, 4, "into filter", 8000);
+            Bytebeat(p, 4, 0, 2, 128, "t*(42&t>>10)");
+            Op(p, 4, 1, 15, 1, freqVal: 30, val1: 2); p.arrayval2value[4, 1] = 20;
+            Ins(p, 5, "long t", 65534);
+            Bytebeat(p, 5, 0, 1, 128, "t>>8|t*t>>14");
+            Ins(p, 6, "max length", 3000);
+            Bytebeat(p, 6, 0, 1, 128, "t*(t>>5|t>>8)+t*(t>>5|t>>8)+t*(t>>5|t>>8)+t*(t>>5|t>>8)+t*(t>>5|t>>8)+t*(t>>5|t>>8)+t*(t>>5|t>>8)+t*(t>>5|t>>8)");
+            Ins(p, 7, "spaces", 3000);
+            Bytebeat(p, 7, 0, 1, 128, "  t * ( t >> 5 | t >> 8 )\t");
+            Save(dir, "bytebeat-mixed.akp", p);
+        }
+
+        // Formulas V1.5 refuses: the slot renders silent (and export is blocked by Validation).
+        {
+            var p = new Patch();
+            string[] bad = { "", "   ", "t*", "(t", "t)", "x*t", "t**2", "70000", "0x", "0x10000", "12ab", "t t", "t < < 2", "t?1", "t=1", "t;1",
+                new string('t', 121), "ä*t" };
+            for (int k = 0; k < bad.Length; k++)
+            {
+                Ins(p, k, "bad " + k, 2000);
+                Op(p, k, 0, 2, 1, freqVal: 700, gainVal: 64);
+                Bytebeat(p, k, 1, 2, 128, bad[k]);
+                Op(p, k, 2, 9, 1, val1: 1, val2: 2);
+            }
+            Save(dir, "bytebeat-invalid.akp", p);
+        }
+    }
+
+    // ── Phase 3: Sample Mixer (25) ──
+    private static void Sources(Patch p)
+    {
+        Ins(p, 0, "saw", 3000); Op(p, 0, 0, 2, 1, freqVal: 1500, gainVal: 100);
+        Ins(p, 1, "sine looped", 4000); Op(p, 1, 0, 4, 1, freqVal: 800, gainVal: 128); Op(p, 1, 15, 22, 1);
+        p.loopoffset[1] = 1000; p.looplength[1] = 3000;
+        Ins(p, 2, "noise", 1500); Op(p, 2, 0, 6, 1, gainVal: 90); Op(p, 2, 1, 8, 2, gainVal: 128); p.arrayval1value[2, 1] = 6; Op(p, 2, 2, 10, 1, val1: 1, val2: 2);
+        Ins(p, 3, "pulse", 2500); Op(p, 3, 0, 5, 1, freqVal: 400, gainVal: 110, val1: 0); p.arraywidthval[3, 0] = 30;
+    }
+
+    private static void Phase3Mixer(string dir)
+    {
+        // 4 tracks, latching instruments, volumes, a note without an instrument yet (silent), volume 0.
+        {
+            var p = new Patch();
+            Sources(p);
+            Ins(p, 4, "mixer", 30000); Mixer(p, 4, 0, 1, 0);
+            Note(p, 0, 0, 0, 25, 1, 64);
+            Note(p, 0, 0, 1, 13, 2, 40);
+            Note(p, 0, 0, 2, 1, 0, 64);   // no instrument on this track yet: silent
+            Note(p, 0, 2, 2, 30, 3, 50);
+            Note(p, 0, 4, 0, 20, 0, 32);  // latched instrument 1
+            Note(p, 0, 5, 3, 36, 4, 64);
+            Note(p, 0, 6, 1, 0, 3, 64);   // instrument only: latches, no trigger
+            Note(p, 0, 8, 1, 24, 0, 20);  // plays the latched 3
+            Note(p, 0, 9, 0, 12, 2, 0);   // volume 0
+            Note(p, 0, 12, 3, 7, 1, 64);
+            Note(p, 0, 15, 0, 33, 4, 48);
+            Save(dir, "mixer-basic.akp", p);
+        }
+
+        // Speeds 1 / 31 / default, pattern number from gainval % 16 (17 → 1), mixer into v2 then vol.
+        {
+            var p = new Patch();
+            Sources(p);
+            p.patterns[1].Speed = 1;
+            for (int r = 0; r < 16; r++) Note(p, 1, r, r & 3, 1 + (r * 5) % 36, 1 + (r % 4), 16 + r * 3);
+            p.patterns[2].Speed = 31;
+            Note(p, 2, 0, 0, 24, 1, 64); Note(p, 2, 1, 1, 26, 2, 64); Note(p, 2, 3, 2, 28, 4, 64);
+            Ins(p, 4, "speed 1", 6000); Mixer(p, 4, 0, 1, 1);
+            Ins(p, 5, "speed 31 via 17", 50000); Mixer(p, 5, 0, 2, 17); Op(p, 5, 1, 1, 1, gainVal: 200, val1: 2);
+            p.patterns[3].Speed = 6;
+            for (int r = 0; r < 16; r += 2) Note(p, 3, r, (r >> 1) & 3, 12 + r, 1 + ((r >> 1) % 4), 64);
+            Ins(p, 6, "speed 6", 20000); Mixer(p, 6, 0, 1, 3);
+            Save(dir, "mixer-speeds.akp", p);
+        }
+
+        // Ordering: a source at / after the mixer is silent; a mixer in instrument 1; chained mixers;
+        // an empty (length 0) source; a clone of a mixer.
+        {
+            var p = new Patch();
+            Ins(p, 0, "mixer in 1", 4000); Mixer(p, 0, 0, 1, 4);
+            Note(p, 4, 0, 0, 24, 2, 64); Note(p, 4, 0, 1, 24, 1, 64);
+            Ins(p, 1, "saw", 3000); Op(p, 1, 0, 2, 1, freqVal: 1200, gainVal: 120);
+            Ins(p, 2, "mixer of 2,3,self,later", 9000); Mixer(p, 2, 0, 1, 5);
+            Note(p, 5, 0, 0, 24, 2, 64);  // instrument 2 = index 1: ok
+            Note(p, 5, 0, 1, 24, 3, 64);  // itself: silent
+            Note(p, 5, 1, 2, 24, 4, 64);  // later: silent
+            Note(p, 5, 2, 3, 24, 1, 64);  // instrument 1 (the first mixer): ok
+            Note(p, 5, 3, 0, 18, 9, 64);  // empty instrument 9: silent
+            Ins(p, 3, "sine", 2000); Op(p, 3, 0, 4, 1, freqVal: 600, gainVal: 128);
+            Ins(p, 4, "chained mixer", 12000); Mixer(p, 4, 0, 1, 6);
+            Note(p, 6, 0, 0, 24, 3, 64); Note(p, 6, 4, 1, 31, 4, 50); Note(p, 6, 8, 2, 12, 2, 64);
+            Ins(p, 5, "clone of mixer", 8000); Op(p, 5, 0, 17, 1, gain: 4, gainVal: 0);
+            Save(dir, "mixer-order.akp", p);
+        }
+
+        // Two mixers in one instrument (own state each), loud sum (clamping), short sources ending early,
+        // every note.
+        {
+            var p = new Patch();
+            Sources(p);
+            p.patterns[7].Speed = 2;
+            for (int r = 0; r < 16; r++) for (int tr = 0; tr < 4; tr++) Note(p, 7, r, tr, 1 + ((r * 4 + tr) % 36), 1 + tr, 64);
+            p.patterns[8].Speed = 4;
+            Note(p, 8, 0, 0, 36, 1, 64); Note(p, 8, 0, 1, 36, 2, 64); Note(p, 8, 0, 2, 36, 4, 64); Note(p, 8, 0, 3, 35, 1, 64);
+            Note(p, 8, 10, 0, 1, 3, 64);
+            Ins(p, 4, "two mixers", 20000);
+            Mixer(p, 4, 0, 2, 7);
+            Mixer(p, 4, 1, 3, 8);
+            Op(p, 4, 2, 9, 1, val1: 2, val2: 3);
+            Ins(p, 5, "loud", 20000); Mixer(p, 5, 3, 1, 8);
+            Save(dir, "mixer-two.akp", p);
+        }
+
+        // Empty pattern (silent), and a mixer whose output feeds a filter with a loop generator.
+        {
+            var p = new Patch();
+            Sources(p);
+            Ins(p, 4, "empty pattern", 3000); Mixer(p, 4, 0, 1, 10);
+            p.patterns[11].Speed = 3;
+            Note(p, 11, 0, 0, 24, 1, 64); Note(p, 11, 3, 1, 19, 2, 64); Note(p, 11, 7, 2, 29, 3, 40);
+            Ins(p, 5, "mixer + filter + loop", 16000);
+            Mixer(p, 5, 0, 2, 11);
+            Op(p, 5, 1, 15, 1, freqVal: 40, val1: 2); p.arrayval2value[5, 1] = 30;
+            Op(p, 5, 15, 22, 1);
+            p.loopoffset[5] = 8000; p.looplength[5] = 8000;
+            Save(dir, "mixer-filter.akp", p);
         }
     }
 }

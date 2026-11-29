@@ -9,7 +9,8 @@ A tiny .NET 8 console app that loads a patch into the **real** V1.5
 | `wide` | `Renderer.RenderWide` 16-bit samples: 31 × (int32 LE length, int16 LE…) |
 | `script` | `ExeCreator.BuildScript` — the `script.txt` aklang2asm consumes |
 | `save` | `PatchFile.SavePatch` after loading — the `.akp` bytes V1.5 writes |
-| `make-fixtures <outDir>` | writes `.akp` / `.aki` files that use the V1.5 file sections (patterns, imports 9–12 + ADPCM flags, bytebeat formulas, exe text), built with the Core API and saved by `PatchFile.SavePatch` / `SaveInstrument` |
+| `bytebeat <formulas.json>` | per formula of a JSON string array: `Bytebeat.TryParse` (the folded tree in prefix form, or the error), `Bytebeat.Compact`, and `Eval` for t = 0..65535 |
+| `make-fixtures <outDir>` | writes `.akp` / `.aki` files that use the V1.5 file sections (patterns, imports 9–12 + ADPCM flags, bytebeat formulas, exe text) and the V1.5 ops (`bytebeat-*.akp`: the examples, every operator, gains, refused formulas; `mixer-*.akp`: Sample Mixer patterns — tracks, speeds, volumes, notes, sources at/after the mixer, chained mixers), built with the Core API and saved by `PatchFile.SavePatch` / `SaveInstrument` |
 
 The DLL is extracted from the V1.5 single-file `AmigaKlang.exe` bundle and is
 **never committed**. Its location comes from `tools/external-paths.ts`
