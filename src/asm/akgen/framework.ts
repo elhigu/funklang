@@ -73,12 +73,12 @@ function varsCode(st: AkGenState): string {
   empty += 'AK_CHORD3\t\trs.l\t1\n';
   empty += '\t\t\t\trsreset\n';
   empty += 'AK_SmpLen\t\trs.l\t31\n';
-  empty += 'AK_ExtSmpLen\trs.l\t8\n';
+  empty += 'AK_ExtSmpLen\trs.l\t' + st.externalSlots + '\n';
   if (st.usedNoise) {
     empty += 'AK_NoiseSeeds\trs.l\t3\n';
   }
   empty += 'AK_SmpAddr\t\trs.l\t31\n';
-  empty += 'AK_ExtSmpAddr\trs.l\t8\n';
+  empty += 'AK_ExtSmpAddr\trs.l\t' + st.externalSlots + '\n';
   empty += 'AK_OpInstance\trs.w    %MAXWORDINSTANCES%\n';
   empty += 'AK_EnvDValue\trs.l\t%MAXENVDINSTANCES%\n';
   empty += 'AK_VarSize\t\trs.w\t0\n';
@@ -91,7 +91,7 @@ function varsCode(st: AkGenState): string {
       empty += '\t\t\t\tdc.l\t$' + toHex8(st.instrumentLengthInt[i]!) + '\t\t; Instrument ' + (i + 1) + ' Length \n';
     }
   }
-  for (let j = 0; j < 8; j++) {
+  for (let j = 0; j < st.externalSlots; j++) {
     if (j >= st.externalSampleLength.length) {
       empty += '\t\t\t\tdc.l\t$00000000\t\t; External Sample ' + (j + 1) + ' Length \n';
     } else {
@@ -228,13 +228,17 @@ export function emitFramework(
   empty += '.SmpAdrLoop\t\tmove.l\td0,(a4)+\n';
   empty += '\t\t\t\tadd.l\t(a6)+,d0\n';
   empty += '\t\t\t\tdbra\td7,.SmpAdrLoop\n';
+  // TODO(Phase 4): with an ADPCM external sample (`st.externalAdpcm`) 1.23
+  // emits per-slot `lea <offset>(a2),a6 / move.l a6,AK_ExtSmpAddr+<4k>(a5)`
+  // instead of this loop, and `move.w #<delta>-1,d7` in the delta loop. Until
+  // ADPCM lands, such a patch gets the plain-import code below.
   empty += '\t\t\t\tmove.l\ta2,d0\n';
-  empty += '\t\t\t\tmoveq\t#8-1,d7\n';
+  empty += '\t\t\t\tmoveq\t#' + st.externalSlots + '-1,d7\n';
   empty += '.ExtSmpAdrLoop\tmove.l\td0,(a4)+\n';
   empty += '\t\t\t\tadd.l\t(a6)+,d0\n';
   empty += '\t\t\t\tdbra\td7,.ExtSmpAdrLoop\n';
   empty += '\n';
-  if (st.externalSampleTotalLength > 0) {
+  if (st.externalDeltaLength > 0) {
     empty += '\t\t\t\t; Convert external samples from stored deltas\n';
     empty += '\t\t\t\tmove.l\ta2,a6\n';
     empty += '\t\t\t\tmove.w\t#AK_EXT_SMP_LEN-1,d7\n';

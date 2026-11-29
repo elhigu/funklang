@@ -23,6 +23,14 @@ export interface AkGenState {
   externalSampleLength: string[];
   externalSampleLengthInt: number[];
   externalSampleTotalLength: number;
+  /** Per script length: the `<n>a` (4-bit ADPCM) form with n > 0. */
+  externalSampleAdpcm: boolean[];
+  /** Bytes of the delta-coded (non-ADPCM) external samples. */
+  externalDeltaLength: number;
+  /** Any ADPCM external sample. */
+  externalAdpcm: boolean;
+  /** max(8, script length count) — 1.23's `externalSlots`. */
+  externalSlots: number;
 
   // instance allocators
   currentLargeBufferInstance: number;
@@ -72,6 +80,10 @@ export function newAkGenState(): AkGenState {
     externalSampleLength: [],
     externalSampleLengthInt: [],
     externalSampleTotalLength: 0,
+    externalSampleAdpcm: [],
+    externalDeltaLength: 0,
+    externalAdpcm: false,
+    externalSlots: 8,
     currentLargeBufferInstance: 0,
     maxLargeBufferInstance: 0,
     currentWordInstance: 0,
