@@ -18,7 +18,8 @@ A from-scratch reimplementation of the AmigaKlang rendering core, verified
 sample-for-sample against reference renders (`tests/dsp/bit-exact.test.ts`, 400+
 cases). `engine.ts` renders an instrument; `ops/` holds one module per operator
 (oscillators, envelopes, filters, FX, clone/chordgen, V1.5's bytebeat and Sample
-Mixer…). `bytebeat.ts` is the bytebeat formula language (parser with V1.5's
+Mixer…). `adpcm.ts` is V1.5's 4-bit ADPCM codec (an ADPCM import plays its round
+trip; also used for `Isamp.raw` and the SAMPLES preview). `bytebeat.ts` is the bytebeat formula language (parser with V1.5's
 constant folding, evaluator — also used by akgen and validation); `sequencer.ts`
 the Sample Mixer's pattern maths (Paula rates, row length, note steps, events).
 `types.ts` defines the render result. This is the "play it now" path and the ground truth the asm path is
@@ -34,6 +35,8 @@ checked against.
 - **`vasm/`** — vasm 2.0e (`vasmm68k_mot`) compiled to WebAssembly
   (`vasm-m68k.{mjs,wasm}`) plus `vasm.ts`’s `assembleM68k(src, {format})` wrapper.
   An in-browser m68k assembler. Rebuild steps in `vasm/README.md`.
+- **`isamp.ts`** — `buildImportedSamples(patch)`: the external sample data `a2`
+  points at (V1.5 `Isamp.raw`: delta-coded imports, then the ADPCM blobs).
 - **`assemble-bin.ts`** — `assembleBin(patch)` / `exactBinSize(patch)`: glues
   akgen → vasm into a `.bin` + size.
 - **`size-service.ts`** — `exactSize(patch)`: assembles off the UI thread in a Web
@@ -64,7 +67,9 @@ are generated from it.
 ### `src/ui/` — the editor (DOM, no framework)
 `app.ts` (boot + wiring), `slot-grid.ts` (the instrument/phase grid), `op-picker.ts`,
 `size-statusbar.ts` + `size-breakdown-modal.ts` (exact size readout),
-`code-export-modal.ts` (CODE panel), `help-modal.ts`, `sidebar.ts`, `v15-op-widgets.ts`
+`code-export-modal.ts` (CODE panel), `sample-library-modal.ts` + `sample-import.ts`
+(the SAMPLES popup and its decode / channel / resample / 8-bit / trim pipeline),
+`help-modal.ts`, `sidebar.ts`, `v15-op-widgets.ts`
 (bytebeat formula editor, read-only Sample Mixer pattern), knobs, waveform
 rendering, touch tuner, autosave, file dialogs, `format.ts`, etc.
 

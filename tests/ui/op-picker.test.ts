@@ -49,14 +49,14 @@ describe('op-picker', () => {
     document.querySelector('.op-picker-cancel')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   });
 
-  it('imported_sample (fn=20) is marked unsupported and rendered as a disabled card', () => {
+  it('imported_sample (fn=20) is supported (the SAMPLES library fills its slots) and pickable', () => {
     const imp = OP_DEFS.find((o) => o.code === 20)!;
-    expect(imp.unsupported).toBe(true);
+    expect(imp.unsupported).toBeFalsy();
     void pickOp();
     const card = document.querySelector('[data-op-code="20"]') as HTMLButtonElement;
     expect(card).not.toBeNull();
-    expect(card.disabled).toBe(true);
-    expect(card.classList.contains('op-picker-card-unsupported')).toBe(true);
+    expect(card.disabled).toBe(false);
+    expect(card.classList.contains('op-picker-card-unsupported')).toBe(false);
     document.querySelector('.op-picker-cancel')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   });
 

@@ -1529,6 +1529,46 @@
     font-size: 11px; line-height: 1.35; white-space: pre; color: var(--fg-1);
   }
 
+  /* SAMPLES — the sample library popup (reuses the size-breakdown overlay/inner). */
+  .samples-inner { width: min(760px, 94vw); max-height: 88vh; }
+  .samples-inner h2 { font-size: 13px; margin: 0; letter-spacing: 1px; color: var(--fg-0); }
+  .samples-inner button, .smp-load-btn {
+    background: var(--bg-2); border: 1px solid var(--grid); color: var(--fg-0);
+    font: inherit; font-size: 11px; padding: 4px 8px; cursor: pointer;
+  }
+  .samples-inner button:hover:not(:disabled), .smp-load-btn:hover { border-color: var(--amber); color: var(--amber); }
+  .samples-inner button:disabled { opacity: 0.4; cursor: default; }
+  .samples-inner header button { background: none; border: none; }
+  .smp-table td, .smp-table th { padding: 1px 6px; }
+  .smp-table tbody tr { cursor: pointer; }
+  .smp-table tr.smp-selected td { background: var(--amber-glow); color: var(--fg-0); }
+  .smp-table .smp-name { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .smp-row-actions { white-space: nowrap; text-align: right; }
+  .smp-row-actions button { padding: 0 6px; margin-left: 4px; }
+  .smp-budget-row { margin: 0.1rem 0 0.4rem; }
+  .smp-over { color: var(--red); }
+  .smp-load-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0.3rem 0; }
+  .smp-load-btn { display: inline-block; }
+  .smp-load-btn input[type=file] { display: none; }
+  .smp-error { color: var(--red); min-height: 1em; margin: 0.2rem 0; white-space: pre-wrap; }
+  .smp-editor.hidden { display: none; }
+  .smp-controls { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; margin: 0.35rem 0; }
+  .smp-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .smp-group input[type=number] { width: 10ch; }
+  .smp-group input[type=number], .smp-group input[type=text] {
+    background: var(--bg-0); border: 1px solid var(--grid); color: var(--fg-0); font: inherit; font-size: 11px; padding: 2px 4px;
+  }
+  .smp-group input[type=text] { width: 18ch; }
+  .smp-wave { margin: 0.3rem 0; }
+  .smp-wave canvas {
+    display: block; width: 100%; background: #050507; border: 1px solid var(--grid-dim);
+    image-rendering: pixelated; cursor: grab; touch-action: none; /* one finger trims, two zoom / pan */
+  }
+  .smp-wave canvas:active { cursor: grabbing; }
+  .smp-wave-meta { margin-top: 2px; font-size: 10px; color: var(--fg-2); }
+  .smp-play { border-color: var(--amber-dim) !important; color: var(--amber) !important; }
+  .smp-save { border-color: var(--green) !important; }
+
   /* About / credits panel — its own overlay/inner (not the size-breakdown
      classes) so test selectors and styles for that modal don't collide. */
   .about-overlay {
@@ -1928,6 +1968,11 @@
     .op-picker { width: min(640px, 96vw); max-height: 90vh; }
     .code-export-inner { width: min(760px, 96vw); }
     .size-breakdown-inner { width: min(560px, 96vw); }
+    .samples-inner { width: 96vw; max-height: 92vh; padding: 0.75rem; }
+    .samples-inner button, .smp-load-btn { min-height: 30px; }
+    .smp-row-actions button { min-width: 30px; }
+    .smp-table .smp-name { max-width: 12ch; }
+    .smp-wave canvas { height: 110px !important; } /* room for the trim handles */
 
     /* Comfortable touch targets for the most-tapped slot controls. */
     .slot .slot-del,

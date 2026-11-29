@@ -32,6 +32,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mixer slot shows its pattern read-only, turns red when its pattern names an
   instrument that isn't rendered before it, and its pattern follows instruments
   you reorder.
+- **SAMPLES — a sample library** (top menu; works on a phone): the patch's 12
+  import slots with their names, lengths, ADPCM flags and the 32767-byte import
+  budget. Load any audio the browser can decode (WAV, MP3, OGG, FLAC, M4A …) or a
+  RAW file, pick left / right / mixed and the rate (16574 Hz = original pitch at
+  C-3; lower = faster and smaller, higher = slower), trim it with start / end
+  handles in the wave view (clamped to the budget), hear the trimmed part as the
+  Amiga will (Space / ▶, ADPCM-decoded when on) and save it to a slot. The
+  imported-sample op is now available in the op picker.
 - **ADPCM imports** (AmigaKlang V1.5): an import slot flagged ADPCM plays its
   4-bit ADPCM-decoded sound, bit-exact with V1.5, and the exported `.asm` /
   `.bin` decodes it on the Amiga exactly like Aklang2Asm 1.23. It takes half the

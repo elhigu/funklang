@@ -3,8 +3,8 @@
 
 import { EventBus } from './events';
 import type { PatchChange } from './events';
-import { N_INSTRUMENTS, N_SLOTS_MAX } from './types';
-import type { Instrument, Patch, Slot } from './types';
+import { N_INSTRUMENTS, N_SLOTS_MAX, defaultImportName, emptyImportedSample } from './types';
+import type { ImportedSample, Instrument, Patch, Slot } from './types';
 import { clampLoopOffset } from './loop-rules';
 import { isCrossInstrumentOp } from '../schema/op-metadata';
 
@@ -185,6 +185,44 @@ export class PatchModel {
       }
     }
     this.events.emit({ instrIdx: to, kind: 'structure' });
+  }
+
+  // ── import slots (the SAMPLES library) ──
+  // A patch-level change: announced as ONE structure event with instrIdx -1
+  // (every instrument reading the slot re-renders; one undo step each).
+
+  /** Store a sample in import slot `slot` (0..11). A blank name becomes V1.5's
+   *  default; a name another slot already uses gets a number (V1.5 refuses
+   *  duplicate import names, `PatchFile.RenameImport`). */
+  setImport(slot: number, imp: ImportedSample): void {
+    const s = this.importSlot(slot);
+    const want = imp.name.trim() || defaultImportName(slot);
+    const taken = (n: string): boolean => this.patch.importedSamples.some((o, k) => k !== slot && o.name === n);
+    let name = want;
+    for (let k = 2; taken(name); k++) name = `${want} ${k}`;
+    s.name = name;
+    s.data = imp.data;
+    s.adpcm = imp.adpcm;
+    this.events.emit({ instrIdx: -1, kind: 'structure' });
+  }
+
+  /** V1.5 `checkBoxImportAdpcm`: store the slot 4-bit ADPCM (the 8-bit data stays). */
+  setImportAdpcm(slot: number, adpcm: boolean): void {
+    this.importSlot(slot).adpcm = adpcm;
+    this.events.emit({ instrIdx: -1, kind: 'structure' });
+  }
+
+  /** V1.5 `ClearImport`: default name, no data, ADPCM off. */
+  clearImport(slot: number): void {
+    this.importSlot(slot);
+    this.patch.importedSamples[slot] = emptyImportedSample(slot);
+    this.events.emit({ instrIdx: -1, kind: 'structure' });
+  }
+
+  private importSlot(slot: number): ImportedSample {
+    const s = this.patch.importedSamples[slot];
+    if (!s) throw new RangeError(`import slot out of range: ${slot}`);
+    return s;
   }
 
   private instr(instrIdx: number): Instrument {

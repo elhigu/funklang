@@ -40,7 +40,7 @@ demo with `incbin` and call it. Set these registers and `jsr` to offset 0:
 |-----|---------|
 | `a0` | sample buffer start (output) |
 | `a1` | temporary work buffer of `AK_TMP_LEN` bytes (the `equ` at the top of the `.asm`; freeable after rendering) |
-| `a2` | external samples address (used when the patch has imported samples) |
+| `a2` | external samples address (used when the patch has imported samples — EXPORT offers them as `Isamp.raw`) |
 | `a3` | rendering-progress address |
 
 It's the same blob the original tool's **Export ASM** route produces (the author's
@@ -49,12 +49,10 @@ in **[docs/bin-format.md](docs/bin-format.md)**.
 
 ## Limitations
 
-- **No sample-import UI yet.** funklang's focus so far is synthetic, code-generated
-  instruments. Samples that are already in a loaded `.akp` are fully supported —
-  read, played (the `imported_sample` op), kept on save, and emitted in the exported
-  asm/C/`.bin`. What isn't built yet is importing a *new* sample in the editor
-  (wav / raw / mic); that's an early-scope choice, not a fundamental one, and it may
-  well be added later.
+- **Samples are imported in the browser** (SAMPLES in the top menu: any audio the
+  browser decodes, or WAV / RAW read like AmigaKlang V1.5), but funklang only
+  resamples, trims and converts to 8-bit — there is no sample editor (no
+  normalise, fades, filters or recording).
 - The Amiga `.exe` (Shrinkler-packed executable music) and Atari `.prg` export routes
   of the original tool are out of scope; funklang focuses on the demo `.bin`.
 

@@ -20,6 +20,7 @@ import { wireSizeStatusbar, type SizeStatusbar } from './size-statusbar';
 import { wireStatusBar } from './status-bar';
 import { wireExampleLoader } from './example-loader';
 import { mountCodeExportModal } from './code-export-modal';
+import { mountSampleLibraryModal } from './sample-library-modal';
 import { mountAboutModal } from './about-modal';
 import { bytesToInt16 } from './waveform';
 import { makeWaveViewer } from './wave-viewer';
@@ -106,6 +107,7 @@ export function bootApp(root: HTMLElement): void {
           <button id="btn-save">SAVE</button>
           <button id="btn-save-as">SAVE&nbsp;AS</button>
           <button id="btn-revert" title="Browse autosaves (snapshot every minute to localStorage)">REVERT&nbsp;AUTOSAVE</button>
+          <button id="btn-samples" title="Sample library: load WAV / MP3 / OGG / FLAC / RAW … into the patch's 12 import slots — channel, rate, trim, ADPCM">SAMPLES</button>
           <button id="btn-export-code" title="Generate m68k asm + C + the exact Amiga .bin for this patch — entirely in the browser">EXPORT</button>
           <button id="btn-help" title="Keyboard shortcuts (?)">HELP</button>
           <button id="btn-about" title="Version, credits & changelog">ABOUT</button>
@@ -809,7 +811,9 @@ export function bootApp(root: HTMLElement): void {
     // instrument it (transitively) clones changes. Output target also
     // matters because the user may be playing a different instrument
     // than state.activeIdx — although currently the UI keeps them aligned.
+    // instrIdx -1 = a patch-level change (an import slot): any instrument may read it.
     const affectsActive =
+      e.instrIdx < 0 ||
       e.instrIdx === state.activeIdx ||
       state.outputTarget.instrIdx === e.instrIdx ||
       allDependentsOf(cloneGraph, e.instrIdx).has(state.activeIdx);
@@ -818,7 +822,7 @@ export function bootApp(root: HTMLElement): void {
       // Layout change → full DOM rebuild (sidebar already repainted above).
       renderMain();
     }
-    scheduleRender(true);
+    scheduleRender(e.instrIdx >= 0); // an import edit re-renders but doesn't audition
   });
 
   history.on(() => {
@@ -830,6 +834,10 @@ export function bootApp(root: HTMLElement): void {
   // EXPORT CODE panel — in-browser m68k asm + C + exact .bin for the current patch.
   const codeExport = mountCodeExportModal(root);
   (root.querySelector('#btn-export-code') as HTMLButtonElement)?.addEventListener('click', () => codeExport.open(model.patch));
+
+  // SAMPLES — the sample library for the 12 import slots.
+  const samples = mountSampleLibraryModal(root, { model, play: (s, rate) => player.play(s, rate) });
+  (root.querySelector('#btn-samples') as HTMLButtonElement)?.addEventListener('click', () => samples.open());
 
   // ABOUT / CREDITS panel — version, curated credits/links, live changelog.
   const about = mountAboutModal(root);
