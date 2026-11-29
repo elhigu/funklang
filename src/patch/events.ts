@@ -28,6 +28,8 @@ export interface PatchChange {
    * same target. Populated by:
    *   - PatchModel.setSlotParam       → kind='param',  slotIdx = the slot
    *   - PatchModel.setInstrumentField → kind='meta',   slotIdx = -1 sentinel
+   *   - PatchModel.editImport         → kind='meta',   instrIdx = -1, slotIdx =
+   *                                     the import slot, field = 'import.<what>'
    *
    * The history layer collapses consecutive same-key events within its
    * coalesce window into one undo step (so dragging the loop edges is one
