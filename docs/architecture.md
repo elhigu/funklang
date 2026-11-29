@@ -78,7 +78,9 @@ are generated from it.
 `app.ts` (boot + wiring), `slot-grid.ts` (the instrument/phase grid), `op-picker.ts`,
 `size-statusbar.ts` + `size-breakdown-modal.ts` (exact size readout),
 `code-export-modal.ts` (CODE panel), `sample-library-modal.ts` + `sample-import.ts`
-(the SAMPLES popup and its decode / channel / resample / 8-bit / trim pipeline),
++ `sample-session.ts` (the SAMPLES popup, its decode / channel / resample / 8-bit /
+trim pipeline, and the in-memory per-slot original audio), `note-select.ts` (the
+note select shared by the top bar and SAMPLES),
 `help-modal.ts`, `sidebar.ts`, `v15-op-widgets.ts`
 (bytebeat formula editor, read-only Sample Mixer pattern), knobs, waveform
 rendering, touch tuner, autosave, file dialogs, `format.ts`, etc.

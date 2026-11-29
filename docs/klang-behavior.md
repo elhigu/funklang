@@ -198,8 +198,15 @@ Derived:
   resampled, so a WAV imported at its own rate, mixed, is byte-identical to V1.5's
   import. 8-bit conversion is V1.5 `To8Bit` (round half away from zero, clamp).
 - **Trim**: start / end handles in the wave view (and number fields); the
-  selection is ≥ 2 samples, always even, ≤ min(65535, what the budget leaves for
-  the slot, ADPCM counting half) — the handles stop there.
+  selection is ≥ 2 samples, always even, ≤ 65534 (the per-sample limit).
+  *"Whole trimming area should be able to be moved around by dragging"*: a drag
+  inside the band (mouse or one finger) moves the selection, same length, kept
+  inside the sample.
+  *"those should not autotrim but the system should complain if user tries to add
+  too many samples and not allow to export and give error about too big sample
+  block"*: going over the 32767-byte block is allowed while editing; the popup
+  shows "Sample block too big" and EXPORT refuses `.asm` / `.bin` / UNZ / ARM /
+  `Isamp.raw` until it fits (V1.5 only turns the total red).
 - **Space / ▶** play the trimmed part at the C-3 rate, 8-bit, ADPCM-decoded when
   ADPCM is on. **Save** stores it in the selected slot with the typed name (a
   name another slot uses gets a number — V1.5 `RenameImport` refuses duplicates);
@@ -212,6 +219,52 @@ Enforced by [src/ui/sample-import.ts](../src/ui/sample-import.ts),
 [src/patch/queries.ts](../src/patch/queries.ts) (`maxImportLength`),
 [src/patch/model.ts](../src/patch/model.ts) (`setImport`) and
 [src/dsp/adpcm.ts](../src/dsp/adpcm.ts).
+
+## 2026-11-29 — SAMPLES popup: live slot editing (supersedes Save / number fields above)
+
+User, 2026-11-29 (feedback on the popup): no intro text in the panel (*"no need
+to explain that"*); *"Sample rate field should use our field value slider
+component like everything else. Always use those unless there are special reason
+to not to."*; the note select is *"same note select component that the top bar is
+using"* and only picks the note the popup's preview plays at — it does not set the
+stored rate; *"Scrolling should scroll up and down sample list"*; *"When slot is
+selected, also waveform, trims, samplerate, etc should be updated in UI"*; *"When
+file is loaded, it should be automatically written to the selected slot"*;
+*"Sample should be able to be moved to different slot with dragndrop"*. The
+original audio need not be saved in the .akp: to re-convert, load it again.
+
+Derived:
+- Numeric inputs are the shared knob (slider) unless there is a real reason not
+  to: the rate (2000 Hz … max(16574, the file's rate), pow scale, default 16574)
+  and the trim start / end are knobs. The name stays a text field.
+- **Load** writes the selected slot at once (no Save): mixed, 16574 Hz, the whole
+  file (up to 65534 samples, not clamped to the budget), named after the file; nothing selected = the first
+  empty slot (slot 1 when none is empty). One undo step.
+- **Live edits**: channel, rate, trim, ADPCM and name write the slot as they
+  change; one undo step per gesture (a drag, a knob move, a typed name).
+- **Selecting a slot** loads it into the editor. While the session has the slot's
+  original audio (memory only), channel / rate / trim come back. Without it the
+  stored 8-bit data is shown and can be trimmed; channel and rate are disabled
+  ("load the original audio to change") — the stored data is never re-rated.
+- **Space / ▶** play the slot's data (ADPCM-decoded when on) at the popup's own
+  note (default C-3), independent of the top bar's NOTE.
+- A mono file shows the channel radios disabled with "mono".
+- The slot list is a bounded scroll region. *"wheel on top of slot list should
+  select prev / next slot and if there is scroll bar it should behave the same way
+  with the instrument list"*: the wheel steps the selected slot (wrapping) and the
+  list scrolls to keep it in view; a finger still scrolls the list.
+  *"when slot is selected it should also play it back"*: a click or wheel step
+  that selects a slot plays it (at the popup's note); an empty slot is silent.
+- **Drag** a slot's ⠿ handle (with a mouse, anywhere on the row — *"I did hope
+  dragndrop would allow reorganize"*) onto another slot: the two swap (a move when the
+  target is empty); every imported op (fn 20, slot index in `gain`) is remapped so
+  the patch renders bit-identically; a sample still named after its old slot's
+  default (`Sample_<n>`) takes the new slot's default. One undo step. funklang's
+  rule (V1.5 has no slot move).
+
+Enforced by [src/ui/sample-library-modal.ts](../src/ui/sample-library-modal.ts),
+[src/ui/sample-session.ts](../src/ui/sample-session.ts) and
+[src/patch/model.ts](../src/patch/model.ts) (`editImport`, `swapImports`).
 
 ## 2026-11-29 — Sample-file exports and the test `.mod`
 

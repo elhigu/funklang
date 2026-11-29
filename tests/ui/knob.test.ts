@@ -348,3 +348,17 @@ describe('makeKnob — i16 max', () => {
     expect(k.getValue()).toBe(32767);   // clamped
   });
 });
+
+describe('makeKnob — setRange (a range that follows the data, e.g. a trim knob)', () => {
+  it('changes min / max; the value is clamped into the new range without firing onChange', () => {
+    const onChange = vi.fn();
+    const k = makeKnob({ label: 'end', value: 900, min: 0, max: 1000, onChange });
+    k.setRange(0, 500);
+    expect(k.getValue()).toBe(500);
+    expect(k.el.querySelector('.kbar')!.getAttribute('aria-valuemax')).toBe('500');
+    expect(onChange).not.toHaveBeenCalled();
+    k.setRange(0, 2000);
+    k.setValue(1800);
+    expect(k.getValue()).toBe(1800);
+  });
+});

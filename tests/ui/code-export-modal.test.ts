@@ -56,6 +56,40 @@ describe('code export modal · V1.5 CanExport', () => {
   });
 });
 
+describe('code export modal · the sample block budget', () => {
+  beforeEach(() => { document.body.innerHTML = ''; });
+
+  it('refuses the code exports while the imports are over 32767 bytes ("Sample block too big"); sample files stay', () => {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const p = emptyPatch();
+    p.instruments[0]!.name = 'saw'; p.instruments[0]!.sampleLength = 1000;
+    p.instruments[0]!.slots = [{ ...emptySlot(), fn: 2, outVar: 1, freqVal: 500, gainVal: 64 }];
+    p.importedSamples[0]!.data = new Int8Array(30000);
+    p.importedSamples[1]!.data = new Int8Array(4000);
+    mountCodeExportModal(root).open(p);
+    for (const id of ['dl-asm', 'dl-bin', 'dl-asm16', 'dl-asm-arm', 'dl-isamp']) {
+      expect((root.querySelector(`#${id}`) as HTMLButtonElement).disabled, id).toBe(true);
+    }
+    const text = root.querySelector('.code-export-inner')!.textContent ?? '';
+    expect(text).toContain('Sample block too big: 34000 bytes (max 32767)');
+    expect((root.querySelector('#dl-mod') as HTMLButtonElement).disabled).toBe(false);
+    expect((root.querySelector('#dl-wav') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('ADPCM slots count half: 30000 + 2×2000 ADPCM fits', () => {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const p = emptyPatch();
+    p.importedSamples[0]!.data = new Int8Array(30000);
+    p.importedSamples[1]!.data = new Int8Array(4000);
+    p.importedSamples[1]!.adpcm = true;
+    mountCodeExportModal(root).open(p);
+    expect(root.querySelector('.code-export-inner')!.textContent).not.toContain('Sample block too big');
+    expect((root.querySelector('#dl-asm') as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
 describe('code export modal · external sample data (Isamp.raw)', () => {
   let root: HTMLElement;
   beforeEach(() => {
@@ -204,7 +238,6 @@ describe('code export modal · sample files (WAV / XM / .mod / test .mod)', () =
     input.dispatchEvent(new Event('change'));
   };
   const status = (): string => root.querySelector('#export-status')!.textContent ?? '';
-  const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
   it('offers every sample export', () => {
     mountCodeExportModal(root).open(patchWithTwo(), 3);
@@ -251,8 +284,7 @@ describe('code export modal · sample files (WAV / XM / .mod / test .mod)', () =
     song[950] = 2; song[953] = 1; song.set([0x4d, 0x2e, 0x4b, 0x2e], 1080);
     song[1084 + 1024 + 5] = 0x77; // pattern 1 data
     upload('up-mod', 'mysong.mod', song);
-    await settle(); await settle();
-    expect(names).toEqual(['mysong.mod']);
+    await vi.waitFor(() => expect(names).toEqual(['mysong.mod']));
     const out = await bytesOf(created[0]!);
     expect(out.length).toBe(1084 + 2 * 1024 + 1200);
     expect(out[1084 + 1024 + 5]).toBe(0x77);
@@ -263,13 +295,11 @@ describe('code export modal · sample files (WAV / XM / .mod / test .mod)', () =
   it('refuses an upload that is no module with V1.5\'s message and downloads nothing', async () => {
     mountCodeExportModal(root).open(patchWithTwo(), 0);
     upload('up-mod', 'x.mod', new Uint8Array(2000));
-    await settle(); await settle();
+    await vi.waitFor(() => expect(status()).toBe('Not an Amiga mod file!!'));
     expect(names).toEqual([]);
-    expect(status()).toBe('Not an Amiga mod file!!');
     upload('up-xm', 'x.xm', new Uint8Array(2000));
-    await settle(); await settle();
+    await vi.waitFor(() => expect(status()).toBe('Not an XM file (Extended Module 1.04)!!'));
     expect(names).toEqual([]);
-    expect(status()).toBe('Not an XM file (Extended Module 1.04)!!');
     restore();
   });
 

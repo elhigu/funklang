@@ -196,14 +196,61 @@ export class PatchModel {
    *  duplicate import names, `PatchFile.RenameImport`). */
   setImport(slot: number, imp: ImportedSample): void {
     const s = this.importSlot(slot);
-    const want = imp.name.trim() || defaultImportName(slot);
-    const taken = (n: string): boolean => this.patch.importedSamples.some((o, k) => k !== slot && o.name === n);
-    let name = want;
-    for (let k = 2; taken(name); k++) name = `${want} ${k}`;
-    s.name = name;
+    s.name = this.uniqueImportName(slot, imp.name);
     s.data = imp.data;
     s.adpcm = imp.adpcm;
     this.events.emit({ instrIdx: -1, kind: 'structure' });
+  }
+
+  /**
+   * A live edit from the SAMPLES popup (trim drag, rate knob, channel, name
+   * typing): writes the data and/or the name of slot `slot`. Announced as a
+   * coalescable patch-level `meta` event keyed `import.<field>`, so one gesture
+   * on one control is one undo step (the popup seals the step at gesture end).
+   */
+  editImport(slot: number, edit: { data?: Int8Array | undefined; name?: string | undefined }, field: string): void {
+    const s = this.importSlot(slot);
+    if (edit.data) s.data = edit.data;
+    if (edit.name !== undefined) s.name = this.uniqueImportName(slot, edit.name);
+    this.events.emit({ instrIdx: -1, kind: 'meta', coalesceKey: { instrIdx: -1, slotIdx: slot, field: `import.${field}` } });
+  }
+
+  /**
+   * Swap import slots `a` and `b` (a drop on an empty slot is a move) and
+   * remap every imported-sample op (fn 20, slot index in `gain`) in every
+   * instrument, so the patch renders exactly the same. A sample still named
+   * after its old slot's default (`Sample_<n>`) takes the new slot's default,
+   * as an empty slot does. funklang's rule (V1.5 has no slot move). One
+   * structure event = one undo step.
+   */
+  swapImports(a: number, b: number): void {
+    if (a === b) return;
+    const A = this.importSlot(a);
+    const B = this.importSlot(b);
+    const follow = (imp: ImportedSample, from: number, to: number): ImportedSample =>
+      imp.name === defaultImportName(from) ? { ...imp, name: defaultImportName(to) } : imp;
+    const imps = this.patch.importedSamples;
+    imps[a] = follow(B, b, a);
+    imps[b] = follow(A, a, b);
+    for (const k of [a, b]) imps[k]!.name = this.uniqueImportName(k, imps[k]!.name);
+    for (const ins of this.patch.instruments) {
+      for (const slot of ins.slots) {
+        if (slot.fn !== 20) continue;
+        if (slot.gain === a) slot.gain = b;
+        else if (slot.gain === b) slot.gain = a;
+      }
+    }
+    this.events.emit({ instrIdx: -1, kind: 'structure' });
+  }
+
+  /** A blank name becomes V1.5's default; a name another slot already uses gets
+   *  a number (V1.5 refuses duplicate import names, `PatchFile.RenameImport`). */
+  private uniqueImportName(slot: number, name: string): string {
+    const want = name.trim() || defaultImportName(slot);
+    const taken = (n: string): boolean => this.patch.importedSamples.some((o, k) => k !== slot && o.name === n);
+    let out = want;
+    for (let k = 2; taken(out); k++) out = `${want} ${k}`;
+    return out;
   }
 
   /** V1.5 `checkBoxImportAdpcm`: store the slot 4-bit ADPCM (the 8-bit data stays). */

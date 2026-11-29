@@ -186,7 +186,7 @@
     text-transform: uppercase;
   }
   .note-select-label { color: var(--fg-2); }
-  .note-select-wrap select {
+  .note-select-wrap select, select.note-select {
     background: var(--bg-2);
     color: var(--amber);
     border: 1px solid var(--grid);
@@ -195,7 +195,8 @@
     padding: 2px 4px;
     cursor: pointer;
   }
-  .note-select-wrap select:focus { outline: none; border-color: var(--amber); }
+  .note-select-wrap select:focus, select.note-select:focus { outline: none; border-color: var(--amber); }
+  select.note-select option:disabled { color: var(--fg-2); }
 
   .file-info {
     display: flex;
@@ -1549,8 +1550,16 @@
   .samples-inner button:hover:not(:disabled), .smp-load-btn:hover { border-color: var(--amber); color: var(--amber); }
   .samples-inner button:disabled { opacity: 0.4; cursor: default; }
   .samples-inner header button { background: none; border: none; }
+  /* The slot list is its own bounded scroll region: the wheel / a finger scrolls
+     the slots, the editor below stays put. */
+  .smp-list { max-height: 10.5rem; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--grid-dim); }
+  /* opacity 1: the shared .size-breakdown-inner th dims with opacity, which would
+     make this sticky header see-through; dim it with colour instead. */
+  .smp-list thead th { position: sticky; top: 0; background: #11141a; z-index: 2; opacity: 1; color: var(--fg-1); }
+  .smp-list .smp-table { margin: 0; }
+  #smp-mono.hidden, .smp-channel.hidden, .smp-rate-row.hidden, #smp-trim.hidden, #smp-over-msg.hidden { display: none; }
   .smp-table td, .smp-table th { padding: 1px 6px; }
-  .smp-table tbody tr { cursor: pointer; }
+  .smp-table tbody tr { cursor: pointer; user-select: none; }
   .smp-table tr.smp-selected td { background: var(--amber-glow); color: var(--fg-0); }
   .smp-table .smp-name { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .smp-row-actions { white-space: nowrap; text-align: right; }
@@ -1576,8 +1585,22 @@
   }
   .smp-wave canvas:active { cursor: grabbing; }
   .smp-wave-meta { margin-top: 2px; font-size: 10px; color: var(--fg-2); }
-  .smp-play { border-color: var(--amber-dim) !important; color: var(--amber) !important; }
-  .smp-save { border-color: var(--green) !important; }
+  .smp-play { border-color: var(--amber-dim) !important; color: var(--amber) !important; min-width: 7ch; }
+  /* The rate / trim knobs (the shared slider), a little smaller in the popup. */
+  .smp-knobs { flex-wrap: wrap; }
+  .smp-knob-host { flex: 1 1 260px; min-width: 0; }
+  .smp-knob-host .knob { font-size: 12px; gap: 8px; }
+  .smp-knob-host .knob .klabel { min-width: 52px; font-size: 12px; }
+  .smp-knob-host .knob .kbar { min-width: 90px; }
+  .smp-knob-host .knob .kval { font-size: 14px; min-width: 52px; }
+  .smp-knob-host.smp-off { opacity: 0.4; cursor: not-allowed; }
+  .smp-knob-host.smp-off .knob { pointer-events: none; }
+  .smp-channel label:has(input:disabled) { opacity: 0.5; }
+  /* Drag a sample to another slot from its ⠿ handle (mouse or finger; the rest
+     of the row still scrolls the list). */
+  .smp-drag { cursor: grab; touch-action: none; user-select: none; color: var(--fg-2); width: 1.5em; text-align: center; }
+  .smp-table tr.smp-dragging td { opacity: 0.5; }
+  .smp-table tr.smp-drop td { background: var(--amber-glow); box-shadow: inset 0 -2px 0 var(--amber); }
 
   /* About / credits panel — its own overlay/inner (not the size-breakdown
      classes) so test selectors and styles for that modal don't collide. */
@@ -1982,6 +2005,7 @@
     .samples-inner { width: 96vw; max-height: 92vh; padding: 0.75rem; }
     .samples-inner button, .smp-load-btn { min-height: 30px; }
     .smp-row-actions button { min-width: 30px; }
+    .smp-drag { font-size: 16px; min-width: 28px; }
     .smp-table .smp-name { max-width: 12ch; }
     .smp-wave canvas { height: 110px !important; } /* room for the trim handles */
 

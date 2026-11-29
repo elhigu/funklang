@@ -36,6 +36,7 @@ import { createEditorState } from './editor-state';
 import { openTouchTuner } from './touch-tuner';
 import { tunableParams, paramIndex } from './param-list';
 import { NOTE_LIST, noteRateHz, DEFAULT_NOTE } from './note-table';
+import { noteOptionsHtml } from './note-select';
 
 const DEBOUNCE_MS = 80;
 const NOTE_LS_KEY = 'funklang.previewNote';
@@ -88,9 +89,7 @@ export function bootApp(root: HTMLElement): void {
   // Reverse clone-dependency index. Rebuilt on structure changes.
   let cloneGraph: CloneGraph = buildCloneGraph(model.patch);
 
-  const noteOptions = NOTE_LIST
-    .map((n) => `<option value="${n}"${n === state.previewNote ? ' selected' : ''}>${n}</option>`)
-    .join('');
+  const noteOptions = noteOptionsHtml(state.previewNote);
 
   // Build version (vite `define`; "dev" outside a build) — shown in the footer.
   const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
@@ -120,7 +119,7 @@ export function bootApp(root: HTMLElement): void {
           </label>
           <label class="note-select-wrap" title="Audition note (playback rate)">
             <span class="note-select-label">NOTE</span>
-            <select id="note-select">${noteOptions}</select>
+            <select id="note-select" class="note-select">${noteOptions}</select>
           </label>
           </div>
         </div>
@@ -807,6 +806,11 @@ export function bootApp(root: HTMLElement): void {
     if (e.kind === 'meta') {
       repaint();
     }
+    // An import slot renamed in SAMPLES: the imported ops' slot dropdowns show
+    // the names, so rebuild them (other live import edits only re-render audio).
+    if (e.kind === 'meta' && e.instrIdx < 0 && e.coalesceKey?.field === 'import.name') {
+      renderMain();
+    }
     // The active instrument re-renders whenever IT changes OR when any
     // instrument it (transitively) clones changes. Output target also
     // matters because the user may be playing a different instrument
@@ -836,7 +840,11 @@ export function bootApp(root: HTMLElement): void {
   (root.querySelector('#btn-export-code') as HTMLButtonElement)?.addEventListener('click', () => codeExport.open(model.patch, state.activeIdx));
 
   // SAMPLES — the sample library for the 12 import slots.
-  const samples = mountSampleLibraryModal(root, { model, play: (s, rate) => player.play(s, rate) });
+  const samples = mountSampleLibraryModal(root, {
+    model,
+    play: (s, rate) => player.play(s, rate),
+    sealUndo: () => history.sealCoalesce(),
+  });
   (root.querySelector('#btn-samples') as HTMLButtonElement)?.addEventListener('click', () => samples.open());
 
   // ABOUT / CREDITS panel — version, curated credits/links, live changelog.
