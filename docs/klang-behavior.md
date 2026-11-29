@@ -212,3 +212,46 @@ Enforced by [src/ui/sample-import.ts](../src/ui/sample-import.ts),
 [src/patch/queries.ts](../src/patch/queries.ts) (`maxImportLength`),
 [src/patch/model.ts](../src/patch/model.ts) (`setImport`) and
 [src/dsp/adpcm.ts](../src/dsp/adpcm.ts).
+
+## 2026-11-29 — Sample-file exports and the test `.mod`
+
+User, 2026-11-29 (spec §5): WAV of the current / all used instruments as 8-bit
+mono 16574 Hz with a `smpl` loop chunk; XM from the 16-bit render, new or into an
+existing XM keeping its song; `.mod` into an existing module overwriting all
+sample data and keeping the song; the new-module `.mod` aligned with V1.5
+`ModFile.ExportSamples` (*"upstream wins"*). And the funklang extra: *EXPORT →
+"test .mod" — every non-empty instrument baked into its sample slot, plus
+patterns that play the instruments one by one at C-3 (speed 1, 20 ms rows): each
+plays once, a looped one then plays its loop twice before a C00 volume cut, then
+0.5 s of silence.*
+
+Derived:
+- **WAV / XM / `.mod` are V1.5's bytes** (`Wav.WriteInstrument`,
+  `XmFile.WithSamples` over `Renderer.RenderWide`, `ModFile.WithSamples`), warts
+  included: the `.mod` length word is `sampleLength >> 1` while all
+  `sampleLength` bytes are copied; a one-shot keeps the loop words the uploaded
+  module had; every new-module slot has volume 64 / loop length 1; `.mod` names
+  are 7-bit ASCII with `?`, XM names go through .NET's Latin-1 best fit
+  (`—` → `-`), space-padded.
+- **"Used" = longer than 2 samples** (V1.5 `NumberOfInstruments` /
+  `HighestInstrument`): what "all .wav", the XM's samples and the test song play.
+- **"All .wav" is one `.zip`** of V1.5-named files (`AmigaKlang NN name.wav`) —
+  a phone browser refuses a burst of separate downloads.
+- **Into existing**: the result downloads under the uploaded file's name (V1.5
+  overwrites the file you pick). A file that is no M.K. / M!K! module, no XM
+  1.04, or a damaged XM is refused with V1.5's message.
+- **Test `.mod`**: speed 1 (`F01` on track 2, row 0) at the default 125 BPM, so a
+  row is one 20 ms tick (50 rows/s); notes on track 1 at C-3 (period 214 ≈ 16574
+  Hz). An instrument lasts `ceil(bytes · 50 / 16574)` rows, bytes = what the `.mod`
+  header plays (whole words); a loop-generator instrument (loop > 1 word) plays
+  `offset + loop` then the loop twice, then `C00`; 25 rows (0.5 s) before the next.
+  64 rows per pattern, at most 64 patterns (M.K.); an instrument that no longer
+  fits is left out of the song together with every later one, and the panel
+  lists them — their samples are still baked in. The samples are baked by V1.5's
+  `WithSamples` into this song, so they are the `.mod` export's.
+
+Enforced by [src/codegen/wav.ts](../src/codegen/wav.ts),
+[src/codegen/mod.ts](../src/codegen/mod.ts), [src/codegen/xm.ts](../src/codegen/xm.ts),
+[src/codegen/test-mod.ts](../src/codegen/test-mod.ts),
+[src/dsp/engine.ts](../src/dsp/engine.ts) (`renderPatchWide`) and
+[src/ui/export-samples.ts](../src/ui/export-samples.ts).

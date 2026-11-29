@@ -6,6 +6,8 @@
 // patch has imports, Isamp.raw (the external sample data AK_Generate's a2 points
 // at, V1.5 `ExeCreator.BuildImportedSamples`) — and V1.5's two other asm exports,
 // exemusic16.asm (aklang2asm -unz) and arcmusic.asm (-arm) — all client-side. Presentation only; pattern follows size-breakdown-modal.ts.
+// The "sample files" section (V1.5 "Save actual sample", "Export all WAVs", "Export
+// samples to amiga mod / XM") and funklang's test .mod live in export-samples.ts.
 import type { Patch } from '../patch/types';
 import { emitAkGenerate, emitAkGenerateUnz, emitArmGenerate } from '../asm/akgen';
 import { patchSlotErrors } from '../patch/validation';
@@ -14,9 +16,11 @@ import { assembleBin } from '../asm/assemble-bin';
 import { fmtBytes } from './format';
 import { buildImportedSamples } from '../asm/isamp';
 import { totalStoredImportLength } from '../patch/queries';
+import { sampleExportsHtml, wireSampleExports } from './export-samples';
 
 export interface CodeExportModal {
-  open(patch: Patch): void;
+  /** `activeIdx`: the instrument "⬇ .wav" writes (the editor's current one). */
+  open(patch: Patch, activeIdx?: number): void;
   close(): void;
   isOpen(): boolean;
 }
@@ -42,7 +46,7 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
   const isOpen = (): boolean => !overlay.classList.contains('hidden');
   overlay.addEventListener('click', (ev) => { if (ev.target === overlay) close(); });
 
-  const open = (patch: Patch): void => {
+  const open = (patch: Patch, activeIdx = 0): void => {
     // V1.5 CanExport: no asm / bin while an instrument has an error ("Error in instruments").
     const errors = patchSlotErrors(patch);
     let asm = '';
@@ -76,6 +80,7 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
             <span class="code-export-actions"><button id="dl-isamp" title="The imported-sample data AK_Generate reads through a2 (AmigaKlang V1.5's Isamp.raw)">⬇ Isamp.raw</button></span>
           </div>` : ''}
         </section>
+        ${sampleExportsHtml(patch, activeIdx)}
         <section>
           <h3>m68k assembly (AK_Generate)</h3>
           <pre class="code-export-pre" id="code-export-asm"></pre>
@@ -99,8 +104,9 @@ export function mountCodeExportModal(root: HTMLElement): CodeExportModal {
     };
     textExport('#dl-asm16', 'exemusic16.asm', 'aklang2asm -unz: 16-bit samples, one routine per instrument (Platon42\'s UNZ player)', emitAkGenerateUnz);
     textExport('#dl-asm-arm', 'arcmusic.asm', 'aklang2asm -arm: ARM code for the Acorn Archimedes (vasm), 8-bit samples', (p) => emitArmGenerate(p));
-    // .mod is built on demand (renders all 31 instruments) so the modal opens fast.
+    // .mod / .xm / .wav are built on demand (they render the patch) so the modal opens fast.
     (overlay.querySelector('#dl-mod') as HTMLButtonElement).addEventListener('click', () => download('exemusic.mod', emitMod(patch), 'application/octet-stream'));
+    wireSampleExports(overlay, patch, activeIdx);
     overlay.querySelector('#dl-isamp')?.addEventListener('click', () =>
       download('Isamp.raw', buildImportedSamples(patch), 'application/octet-stream'));
     overlay.classList.remove('hidden');

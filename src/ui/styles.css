@@ -1523,6 +1523,16 @@
   }
   .code-export-actions button:hover:not(:disabled) { border-color: var(--amber); color: var(--amber); }
   .code-export-actions button:disabled { opacity: 0.4; cursor: default; }
+  /* EXPORT · sample files: an upload looks like the buttons next to it. */
+  .code-export-samples .code-export-row { margin: 0.25rem 0; }
+  .code-export-upload {
+    display: inline-block; background: var(--bg-2); border: 1px solid var(--grid); color: var(--fg-0);
+    font: inherit; font-size: 11px; padding: 4px 8px; cursor: pointer; margin-left: 6px;
+  }
+  .code-export-upload:hover { border-color: var(--amber); color: var(--amber); }
+  .code-export-upload input[type=file] { display: none; }
+  .code-export-status { min-height: 1em; margin: 0.3rem 0 0; color: var(--fg-1); white-space: pre-wrap; }
+  .code-export-status.code-export-error { color: var(--red); }
   .code-export-pre {
     max-height: 50vh; overflow: auto; margin-top: 0.25rem;
     background: var(--bg-0); border: 1px solid var(--grid-dim); padding: 8px;
@@ -1967,6 +1977,7 @@
     .help-card,
     .op-picker { width: min(640px, 96vw); max-height: 90vh; }
     .code-export-inner { width: min(760px, 96vw); }
+    .code-export-actions button, .code-export-upload { min-height: 30px; margin: 2px 6px 2px 0; }
     .size-breakdown-inner { width: min(560px, 96vw); }
     .samples-inner { width: 96vw; max-height: 92vh; padding: 0.75rem; }
     .samples-inner button, .smp-load-btn { min-height: 30px; }

@@ -92,7 +92,13 @@ export interface OpState {
   // ADPCM round trip for an ADPCM slot (adpcm.ts `importPlaybackData`). The
   // engine fills it before the per-tick loop so imported_sample (op 20) can
   // read without needing access to the full Patch object.
-  importedSamples: ReadonlyArray<{ data: Int8Array } | undefined>;
+  importedSamples: ReadonlyArray<{ data: Int8Array; wide?: Int16Array } | undefined>;
+
+  // V1.5 `RenderWide` only (the `OPS_WIDE` ops): the 16-bit samples of the source
+  // instruments clone / chordgen read (keyed by source index; a self-clone gets the
+  // array being filled), and of the instruments the Sample Mixer plays.
+  cloneWide: Map<number, Int16Array>;
+  mixSourcesWide: ReadonlyArray<Int16Array | null>;
 }
 
 export type OpFn = (

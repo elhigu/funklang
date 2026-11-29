@@ -47,6 +47,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **EXPORT offers `Isamp.raw`** when the patch has imports: the external sample
   data the `.bin`'s `a2` points at (delta-coded imports, then the ADPCM data —
   identical to V1.5's). Layout in `docs/bin-format.md`.
+- **EXPORT · sample files** (AmigaKlang V1.5's sample exports, byte-identical to
+  V1.5's files): the current instrument or all instruments as **WAV** (8 bit,
+  16574 Hz = C-3, the loop in a `smpl` chunk; "all" is one `.zip`), **XM** with
+  16-bit samples from V1.5's 16-bit render (a new 12-channel module, or upload an
+  XM: its song and instrument settings stay, the samples are replaced), and
+  **`.mod` into an existing module** (upload a `.mod`: its song stays, all sample
+  data is replaced). V1.5's messages for files that aren't modules.
+- **Test `.mod`** (funklang extra): EXPORT → ⬇ test .mod bakes the instruments
+  like the `.mod` export and adds a song that plays them one by one at C-3
+  (speed 1, 20 ms rows): once, a looped one then its loop twice before a C00 cut,
+  0.5 s apart. Play it in any tracker, or feed it to the original AmigaKlang's
+  *Export Amiga Exe* to hear the Amiga render the same sounds.
 - Like V1.5, **EXPORT refuses the `.asm` / `.bin`** while a bytebeat formula
   doesn't parse or a mixer names a later instrument, and lists the errors.
 - **EXPORT offers `exemusic16.asm` and `arcmusic.asm`**, AmigaKlang V1.5's
@@ -73,6 +85,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **noise / delay / comb** state carries from instrument to instrument (the whole
     patch renders in order), and the envelope decay table has V1.5's corrected
     values.
+- **The `.mod` export writes V1.5's bytes** (`ModFile.ExportSamples`): every
+  sample slot of a new module has volume 64 / loop length 1 (also the empty
+  ones), an odd-length instrument keeps all its bytes, and name characters
+  outside 7-bit ASCII become `?`.
 - The sample-length / loop editor follows the V1.5 rule (any even loop offset from
   0; a new loop generator starts at half the sample).
 - `enva` attack and `envd` decay / sustain are plain numbers (V1.5 ignores a

@@ -25,11 +25,11 @@ import { op_onepole_flt } from './onepole_flt';
 import { op_adsr } from './adsr';
 import { op_dly_cyc } from './dly_cyc';
 import { op_reverb } from './reverb';
-import { op_chordgen } from './chordgen';
-import { op_clone } from './clone';
-import { op_imported_sample } from './imported_sample';
+import { op_chordgen, op_chordgen_wide } from './chordgen';
+import { op_clone, op_clone_wide } from './clone';
+import { op_imported_sample, op_imported_sample_wide } from './imported_sample';
 import { op_bytebeat } from './bytebeat';
-import { op_samplemixer } from './samplemixer';
+import { op_samplemixer, op_samplemixer_wide } from './samplemixer';
 
 export const OPS: Record<number, OpFn> = {
   1: op_vol,
@@ -66,4 +66,16 @@ export const OPS: Record<number, OpFn> = {
   24: () => 0,
   25: op_samplemixer,
   26: op_bytebeat,
+};
+
+/**
+ * V1.5 `Renderer.RenderWide` (`sample16 != null`): the ops that read other
+ * instruments or imports take their 16-bit paths; everything else is the same.
+ */
+export const OPS_WIDE: Record<number, OpFn> = {
+  ...OPS,
+  17: op_clone_wide,
+  18: op_chordgen_wide,
+  20: op_imported_sample_wide,
+  25: op_samplemixer_wide,
 };

@@ -40,3 +40,23 @@ export const op_clone: OpFn = (state, slotIdx, vars, slot, _t) => {
   state.clonepos[slotIdx] = state.clonepos[slotIdx]! + cloneStep(transpose);
   return out;
 };
+
+/**
+ * V1.5 `RenderWide` clone (`Source` with `sample16`): reads the source's 16-bit
+ * samples; the reverse read is `len - pos - offs - 1` (the 8-bit path's index is one
+ * further, past the end, on its first sample).
+ */
+export const op_clone_wide: OpFn = (state, slotIdx, vars, slot, _t) => {
+  const src = state.cloneWide.get(slot.gain);
+  const len = src ? src.length : 0;
+  const transpose = pickShort(slot.freq, slot.freqVal, vars);
+  const pos = Math.floor(state.clonepos[slotIdx]! / 65536);
+  const offs = slot.val2Value & 0xffff;
+  if (!src || pos + offs >= len) return 0;
+  let out: number;
+  if (slot.gainVal === 0) out = src[pos + offs]!;
+  else if (slot.gainVal === 1) out = src[len - pos - offs - 1]!;
+  else out = slot.outVar >= 0 && slot.outVar <= 4 ? vars[slot.outVar]! : 0;
+  state.clonepos[slotIdx] = state.clonepos[slotIdx]! + cloneStep(transpose);
+  return out;
+};

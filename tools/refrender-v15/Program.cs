@@ -14,6 +14,14 @@
 //   cases.bin = int32 LE count, then per case int32 LE length + length bytes (8-bit signed samples).
 //   Per case: Adpcm.Encode (int32 LE byte count + packed bytes), Adpcm.Decode (length bytes),
 //   Adpcm.DecodeWide (length int16 LE).
+// Usage: RefRenderV15 wavout <patch.akp>
+//   31 x (int32 LE length, Wav.WriteInstrument bytes) — the WAV V1.5's "Save actual sample" / "Export all WAVs" writes.
+// Usage: RefRenderV15 mod <patch.akp> [src.mod]  /  xm <patch.akp> [src.xm]
+//   ModFile.WithSamples(src or null, patch, renderer) / XmFile.WithSamples(src or null, patch, RenderWide, out _):
+//   the module bytes; on PatchFormatException prints "ERROR <message>" and exits 3.
+// Usage: RefRenderV15 latin1 x
+//   Encoding.Latin1.GetBytes for every BMP character above U+00FF that is not "?" ("HHHH=byte"), then a
+//   surrogate pair ("pair=") and a lone surrogate ("lone=") — the best-fit table XmFile's names go through.
 // Usage: RefRenderV15 make-fixtures <outDir>
 //   writes V1.5 .akp / .aki files that exercise the V1.5 file sections (patterns, imports 9-12 +
 //   ADPCM flags, bytebeat formulas, exe text), built with AmigaKlang.Core's own API and saved by
@@ -30,7 +38,7 @@ internal static class Program
     {
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("usage: RefRenderV15 render|wide|script|save|isamp <patch.akp> | bytebeat <formulas.json> | adpcm <cases.bin> | wav <file.wav> | make-fixtures <outDir>");
+            Console.Error.WriteLine("usage: RefRenderV15 render|wide|script|save|isamp|wavout <patch.akp> | mod|xm <patch.akp> [src] | bytebeat <formulas.json> | adpcm <cases.bin> | wav <file.wav> | make-fixtures <outDir>");
             return 2;
         }
         if (args[0] == "bytebeat")
@@ -49,6 +57,48 @@ internal static class Program
         if (args[0] == "adpcm")
         {
             AdpcmDump(args[1]);
+            return 0;
+        }
+        if (args[0] == "latin1")
+        {
+            // Encoding.Latin1.GetBytes of every BMP character above U+00FF (surrogates as a pair
+            // U+D83D U+DE00 at the end): one line "hex=byte,byte…" per character that is not "?".
+            var sb = new StringBuilder();
+            for (int c = 0x100; c <= 0xFFFF; c++)
+            {
+                if (c >= 0xD800 && c <= 0xDFFF) continue;
+                byte[] b = Encoding.Latin1.GetBytes(((char)c).ToString());
+                if (b.Length == 1 && b[0] == 63) continue;
+                sb.Append(c.ToString("X4")).Append('=').Append(string.Join(",", b)).Append('\n');
+            }
+            sb.Append("pair=").Append(string.Join(",", Encoding.Latin1.GetBytes("\uD83D\uDE00"))).Append('\n');
+            sb.Append("lone=").Append(string.Join(",", Encoding.Latin1.GetBytes("\uD83Dx"))).Append('\n');
+            Console.Out.Write(sb.ToString());
+            return 0;
+        }
+        if (args[0] == "mod" || args[0] == "xm")
+        {
+            var mp = new Patch();
+            using (var f = File.OpenRead(args[1])) PatchFile.LoadPatch(f, mp);
+            byte[] src = args.Length > 2 ? File.ReadAllBytes(args[2]) : null;
+            byte[] outBytes;
+            try
+            {
+                if (args[0] == "mod")
+                {
+                    var r = new Renderer(mp);
+                    r.RenderAll();
+                    outBytes = ModFile.WithSamples(src, mp, r);
+                }
+                else outBytes = XmFile.WithSamples(src, mp, Renderer.RenderWide(mp), out _);
+            }
+            catch (PatchFormatException ex)
+            {
+                Console.Out.Write("ERROR " + ex.Message);
+                return 3;
+            }
+            using var o = Console.OpenStandardOutput();
+            o.Write(outBytes, 0, outBytes.Length);
             return 0;
         }
         if (args[0] == "make-fixtures")
@@ -89,6 +139,19 @@ internal static class Program
             {
                 string s = new ExeCreator(patch, Path.GetTempPath()).BuildScript(new Renderer(patch));
                 w.Write(Encoding.UTF8.GetBytes(s));
+                break;
+            }
+            case "wavout":
+            {
+                var r = new Renderer(patch);
+                r.RenderAll();
+                for (int i = 0; i < Patch.Instruments; i++)
+                {
+                    using var ms = new MemoryStream();
+                    Wav.WriteInstrument(ms, patch, r, i);
+                    w.Write((int)ms.Length);
+                    w.Write(ms.ToArray());
+                }
                 break;
             }
             case "isamp":
