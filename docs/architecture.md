@@ -16,9 +16,12 @@ patch (.akp) ──► src/dsp ───────────────► 
 ### `src/dsp/` — bit-exact audio engine
 A from-scratch reimplementation of the AmigaKlang rendering core, verified
 sample-for-sample against reference renders (`tests/dsp/bit-exact.test.ts`, 400+
-cases). `engine.ts` renders an instrument; `ops/` holds one module per operator (26
-ops: oscillators, envelopes, filters, FX, clone/chordgen…). `types.ts` defines the
-render result. This is the "play it now" path and the ground truth the asm path is
+cases). `engine.ts` renders an instrument; `ops/` holds one module per operator
+(oscillators, envelopes, filters, FX, clone/chordgen, V1.5's bytebeat and Sample
+Mixer…). `bytebeat.ts` is the bytebeat formula language (parser with V1.5's
+constant folding, evaluator — also used by akgen and validation); `sequencer.ts`
+the Sample Mixer's pattern maths (Paula rates, row length, note steps, events).
+`types.ts` defines the render result. This is the "play it now" path and the ground truth the asm path is
 checked against.
 
 ### `src/asm/` — Amiga code generation & sizing
@@ -61,7 +64,8 @@ are generated from it.
 ### `src/ui/` — the editor (DOM, no framework)
 `app.ts` (boot + wiring), `slot-grid.ts` (the instrument/phase grid), `op-picker.ts`,
 `size-statusbar.ts` + `size-breakdown-modal.ts` (exact size readout),
-`code-export-modal.ts` (CODE panel), `help-modal.ts`, `sidebar.ts`, knobs, waveform
+`code-export-modal.ts` (CODE panel), `help-modal.ts`, `sidebar.ts`, `v15-op-widgets.ts`
+(bytebeat formula editor, read-only Sample Mixer pattern), knobs, waveform
 rendering, touch tuner, autosave, file dialogs, `format.ts`, etc.
 
 ### `src/audio/` — `player.ts`: Web Audio playback of rendered samples.

@@ -17,6 +17,7 @@ import { clampLoopOffset, loopLengthFor, minLoopOffset, maxLoopOffset } from '..
 import { isValidCloneSource } from '../patch/clone-graph';
 import { classifyVarRef, varRefLabel, type VarRef } from '../patch/var-refs';
 import type { ParamDef } from '../schema/op-metadata';
+import { renderBytebeatEditor, renderPatternInfo, renderSlotError } from './v15-op-widgets';
 
 /** Lazy op-picker cost provider: exact bytes that adding `op` to `instrIdx`
  *  would cost in the current patch, resolved per hovered op (one assembly each).
@@ -960,9 +961,15 @@ function renderRow(
   const opDef = opByCode(slot.fn);
   if (opDef) {
     for (const p of opDef.params) {
-      knobsHost.appendChild(renderParam(model, instrIdx, slotIdx, slot, p, opts.onTuneParam));
+      knobsHost.appendChild(p.type.kind === 'pattern-info'
+        ? renderPatternInfo(model, slot)
+        : renderParam(model, instrIdx, slotIdx, slot, p, opts.onTuneParam));
     }
   }
+  // Bytebeat: the formula box (+ examples, error line) under its gain.
+  if (slot.fn === 26) knobsHost.appendChild(renderBytebeatEditor(model, instrIdx, slotIdx, slot));
+  const slotErr = renderSlotError(model, instrIdx, slot);
+  if (slotErr) knobsHost.appendChild(slotErr);
   // loop_gen has no slot params, but it owns the instrument's loop
   // region. Surface a single "offset" knob that drives ins.loopOffset,
   // snapping to the loop-rules valid set. loopLength is derived
