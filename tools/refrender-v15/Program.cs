@@ -7,6 +7,11 @@
 //   for each formula of the JSON string array: int32 ok (1/0), str (ok: the parsed tree in prefix form after
 //   V1.5's constant folding, else the TryParse error), str Bytebeat.Compact(formula), and when ok 65536 x
 //   uint16 Bytebeat.Eval for t = 0..65535. str = int32 LE byte length + UTF-8 bytes.
+//   isamp  : ExeCreator.BuildImportedSamples — the Isamp.raw bytes (delta-coded imports, then ADPCM blobs)
+// Usage: RefRenderV15 adpcm <cases.bin>
+//   cases.bin = int32 LE count, then per case int32 LE length + length bytes (8-bit signed samples).
+//   Per case: Adpcm.Encode (int32 LE byte count + packed bytes), Adpcm.Decode (length bytes),
+//   Adpcm.DecodeWide (length int16 LE).
 // Usage: RefRenderV15 make-fixtures <outDir>
 //   writes V1.5 .akp / .aki files that exercise the V1.5 file sections (patterns, imports 9-12 +
 //   ADPCM flags, bytebeat formulas, exe text), built with AmigaKlang.Core's own API and saved by
@@ -23,12 +28,17 @@ internal static class Program
     {
         if (args.Length < 2)
         {
-            Console.Error.WriteLine("usage: RefRenderV15 render|wide|script|save <patch.akp> | bytebeat <formulas.json> | make-fixtures <outDir>");
+            Console.Error.WriteLine("usage: RefRenderV15 render|wide|script|save|isamp <patch.akp> | bytebeat <formulas.json> | adpcm <cases.bin> | make-fixtures <outDir>");
             return 2;
         }
         if (args[0] == "bytebeat")
         {
             BytebeatDump(args[1]);
+            return 0;
+        }
+        if (args[0] == "adpcm")
+        {
+            AdpcmDump(args[1]);
             return 0;
         }
         if (args[0] == "make-fixtures")
@@ -71,6 +81,11 @@ internal static class Program
                 w.Write(Encoding.UTF8.GetBytes(s));
                 break;
             }
+            case "isamp":
+            {
+                w.Write(new ExeCreator(patch, Path.GetTempPath()).BuildImportedSamples());
+                break;
+            }
             case "save":
             {
                 using var ms = new MemoryStream();
@@ -105,6 +120,25 @@ internal static class Program
         if (n.B != null) parts.Add(Tree(n.B));
         if (n.C != null) parts.Add(Tree(n.C));
         return "(" + string.Join(" ", parts) + ")";
+    }
+
+    private static void AdpcmDump(string casesPath)
+    {
+        using var r = new BinaryReader(File.OpenRead(casesPath));
+        int count = r.ReadInt32();
+        using var stdout = Console.OpenStandardOutput();
+        using var w = new BinaryWriter(stdout);
+        for (int c = 0; c < count; c++)
+        {
+            int len = r.ReadInt32();
+            byte[] data = r.ReadBytes(len);
+            byte[] packed = Adpcm.Encode(data, len);
+            w.Write(packed.Length);
+            w.Write(packed);
+            w.Write(Adpcm.Decode(packed, len));
+            foreach (short v in Adpcm.DecodeWide(packed, len)) w.Write(v);
+        }
+        w.Flush();
     }
 
     private static void BytebeatDump(string jsonPath)
@@ -307,6 +341,107 @@ internal static class Fixtures
 
         Phase3Bytebeat(dir);
         Phase3Mixer(dir);
+        Phase4Adpcm(dir);
+    }
+
+    // ── Phase 4: ADPCM imports — mixed with delta slots, > 8 slots, odd / tiny lengths, far offsets ──
+    private static void Wave(Patch p, int slot, string name, int len, int kind, bool adpcm)
+    {
+        p.importnames[slot] = name;
+        p.importedlength[slot] = len;
+        p.importadpcm[slot] = adpcm;
+        uint x = 0x9E3779B9u ^ (uint)(slot * 7919 + kind * 104729);
+        for (int i = 0; i < len; i++)
+        {
+            double t = i / 16574.0;
+            double v;
+            switch (kind % 5)
+            {
+                case 0: v = Math.Sin(2 * Math.PI * 220 * t) * Math.Exp(-3 * t); break;           // decaying sine
+                case 1: v = ((i / 37) & 1) == 0 ? 0.99 : -0.99; break;                            // full-scale square
+                case 2: x ^= x << 13; x ^= x >> 17; x ^= x << 5; v = ((int)(x & 0xFF) - 128) / 128.0; break; // noise
+                case 3: v = Math.Sin(2 * Math.PI * 55 * t) * 0.5 + Math.Sin(2 * Math.PI * 1760 * t) * 0.3; break;
+                default: v = (i < len / 3) ? 0 : ((i % 200) - 100) / 100.0; break;               // silence, then ramps
+            }
+            p.importedsample[slot][i] = (byte)(sbyte)Math.Clamp((int)Math.Round(v * 127), -128, 127);
+        }
+    }
+
+    private static void Phase4Adpcm(string dir)
+    {
+        // ADPCM and delta slots interleaved; two ADPCM reads in one instrument; a clone of an ADPCM instrument.
+        {
+            var p = new Patch();
+            Wave(p, 0, "delta a", 300, 0, false);
+            Wave(p, 1, "adpcm odd", 1001, 0, true);
+            Wave(p, 2, "delta b", 777, 3, false);
+            Wave(p, 3, "adpcm sq", 2000, 1, true);
+            p.importadpcm[5] = true; // flag on an empty slot: not used
+            Ins(p, 0, "adpcm 2", 1500); Op(p, 0, 0, 20, 1, gain: 1);
+            Ins(p, 1, "adpcm 4", 2500); Op(p, 1, 0, 20, 1, gain: 3);
+            Ins(p, 2, "delta 1", 600); Op(p, 2, 0, 20, 1, gain: 0);
+            Ins(p, 3, "two adpcm + filter", 3000);
+            Op(p, 3, 0, 20, 2, gain: 1);
+            Op(p, 3, 1, 20, 3, gain: 3);
+            Op(p, 3, 2, 9, 1, val1: 2, val2: 3);
+            Op(p, 3, 3, 21, 1, freqVal: 60, val1: 1);
+            Op(p, 3, 4, 20, 2, gain: 2);
+            Op(p, 3, 5, 9, 1, val1: 1, val2: 2);
+            Ins(p, 4, "clone of adpcm", 2000); Op(p, 4, 0, 17, 1, gain: 1, gainVal: 0);
+            Save(dir, "adpcm-mixed.akp", p);
+        }
+        // All 12 slots, every other one ADPCM; read slots 9-12 and 1.
+        {
+            var p = new Patch();
+            for (int k = 0; k < 12; k++) Wave(p, k, "w" + (k + 1), 50 + 97 * k + (k & 1), k, (k & 1) == 1);
+            for (int k = 0; k < 5; k++)
+            {
+                int slot = k == 4 ? 0 : 8 + k;
+                Ins(p, k, "read " + (slot + 1), 1400); Op(p, k, 0, 20, 1, gain: slot);
+            }
+            Save(dir, "adpcm-12.akp", p);
+        }
+        // Only ADPCM slots (no delta data at all).
+        {
+            var p = new Patch();
+            Wave(p, 2, "only a", 4000, 0, true);
+            Wave(p, 6, "only b", 333, 2, true);
+            Ins(p, 0, "a", 4200); Op(p, 0, 0, 20, 1, gain: 2);
+            Ins(p, 1, "b", 500); Op(p, 1, 0, 20, 1, gain: 6);
+            Ins(p, 2, "b + a", 4000); Op(p, 2, 0, 20, 2, gain: 6); Op(p, 2, 1, 20, 3, gain: 2); Op(p, 2, 2, 9, 1, val1: 2, val2: 3);
+            Save(dir, "adpcm-only.akp", p);
+        }
+        // Tiny ADPCM slots: 1, 2 and 3 samples.
+        {
+            var p = new Patch();
+            Wave(p, 0, "one", 1, 1, true);
+            Wave(p, 1, "two", 2, 1, true);
+            Wave(p, 2, "three", 3, 2, true);
+            Wave(p, 3, "delta", 5, 2, false);
+            for (int k = 0; k < 4; k++) { Ins(p, k, "tiny " + (k + 1), 10); Op(p, k, 0, 20, 1, gain: k); }
+            Save(dir, "adpcm-tiny.akp", p);
+        }
+        // An ADPCM slot behind 40000 delta bytes (offset >= 32768: move.l a2,a6 / add.l #off,a6).
+        {
+            var p = new Patch();
+            Wave(p, 0, "big delta", 40000, 3, false);
+            Wave(p, 1, "far adpcm", 3000, 4, true);
+            Wave(p, 9, "far adpcm 10", 1200, 0, true);
+            Ins(p, 0, "far", 3000); Op(p, 0, 0, 20, 1, gain: 1);
+            Ins(p, 1, "far 10", 1300); Op(p, 1, 0, 20, 1, gain: 9);
+            Ins(p, 2, "big", 2000); Op(p, 2, 0, 20, 1, gain: 0);
+            Save(dir, "adpcm-far.akp", p);
+        }
+        // Noise and silence-then-ramps, ADPCM, read with a looped instrument longer than the import.
+        {
+            var p = new Patch();
+            Wave(p, 4, "noise", 6000, 2, true);
+            Wave(p, 7, "ramps", 5001, 4, true);
+            Ins(p, 0, "noise loop", 8000); Op(p, 0, 0, 20, 1, gain: 4); Op(p, 0, 15, 22, 1);
+            p.loopoffset[0] = 4000; p.looplength[0] = 4000;
+            Ins(p, 1, "ramps", 6000); Op(p, 1, 0, 20, 1, gain: 7);
+            Save(dir, "adpcm-noise.akp", p);
+        }
     }
 
     // ── Phase 3: bytebeat (26) — the V1.5 examples, every operator, gains, bad formulas ──
