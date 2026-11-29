@@ -47,8 +47,8 @@ export const corpusDir = (): string =>
 export const loctroFixture = (): string =>
   env('AKLANG_LOCTRO_FIXTURE') ?? join(SIBLINGS, 'AmigaKlangGUI_V1-00', 'loctro5 3 chippisamplea.akp');
 
-/** Out-of-tree scratch for the wine compile sandbox (its dosdevices/z: -> /
- *  symlink must stay outside every repo scanner's root). */
+/** Out-of-tree scratch for oracle output (e.g. generated verification patches),
+ *  kept outside every repo scanner's root. */
 export const groundtruthScratch = (): string =>
   env('GROUNDTRUTH_SCRATCH') ?? join(SIBLINGS, 'reference', 'groundtruth-scratch');
 

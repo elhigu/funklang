@@ -48,7 +48,6 @@ for the module map before making changes.
 | `npm run build` | Production build (bundles vasm-WASM + size worker) |
 | `./deploy.sh "msg"` | Build + publish to funklang.mkael.net (enforces rule 1) |
 | `npm run asm:bin` | Oracle: patch → asm via real `Aklang2Asm` (needs `mono`) |
-| `npm run export:bin` | gcc-C `.bin` build (needs wine; the original "Export Amiga Binary") |
 
 ## Conventions
 

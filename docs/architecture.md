@@ -6,7 +6,7 @@ WebAssembly** assembler — each usable largely on its own.
 
 ```
 patch (.akp) ──► src/dsp ───────────────► audio preview (bit-exact)
-            └──► src/codegen ──► C / dan-script
+            └──► src/codegen ──► dan-script
             └──► src/asm/akgen ──► m68k .asm ──► src/asm/vasm (WASM) ──► .bin
                                                        └──► src/asm/size-* ──► exact size
 ```
@@ -39,11 +39,10 @@ checked against.
 - **`size-ablation.ts`** — exact per-phase / per-op deltas by ablation
   (`size(full) − size(variant)`), used by the breakdown modal and op picker.
 
-### `src/codegen/` — C & dan-script generation
-The pure patch→text generators: `emit-inst.ts` (`emitInst` = C, `emitDanScript` =
-the script format `Aklang2Asm` consumes), `arg-emit.ts`, `op-args.ts`,
-`emit-ilen.ts`, etc. The C output is what the original tool's gcc build compiles;
-also offered in the CODE panel for reuse in a demo engine.
+### `src/codegen/` — dan-script generation
+The pure patch→text generators: `emit-inst.ts` (`emitDanScript` = the
+`script.txt` format `Aklang2Asm` consumes), `arg-emit.ts`, `op-args.ts`,
+`emit-inst-special.ts`, plus `mod.ts` (the `.mod` sample export).
 
 ### `src/patch/` — the patch model & rules
 `types.ts` (Patch / Instrument / Slot + factories), `model.ts` (`PatchModel` +
@@ -68,11 +67,7 @@ rendering, touch tuner, autosave, file dialogs, `format.ts`, etc.
 ## `groundtruth/` — dev-only build harness & oracle (never imported by `src/`)
 `isolation.test.ts` enforces that boundary.
 - **`harness/`** — `asm-bin.ts` (the live oracle: patch → asm via the *real*
-  `Aklang2Asm` under `mono` → vasm; used to freeze byte-exact fixtures),
-  `export-bin.ts` + `compile.ts` (the gcc-C `.bin` build under wine — the original
-  "Export Amiga Binary"), `build-sandbox.ts`, `wine-env.ts`.
-- **`exporter/`** — the C exporter pieces (`emit-isamp`, `emit-iset`, `emit-mod`,
-  `minimal-mod`, `export-patch`, `write-artifacts`) feeding the gcc build.
+  `Aklang2Asm` under `mono` → vasm; used to freeze byte-exact fixtures).
 - **`tools/`** — verification-patch generator.
 - **`corpus/real/`** — real `.akp` fixtures used by the byte-exact tests.
 

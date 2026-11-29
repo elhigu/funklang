@@ -26,3 +26,4 @@ playwright-report/
 # editor / OS
 .vscode/
 .DS_Store
+.superpowers/
