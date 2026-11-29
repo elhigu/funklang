@@ -12,8 +12,8 @@ function mount(max = 65534) {
   const root = document.createElement('div');
   document.body.appendChild(root);
   const changes: Array<{ start: number; end: number }> = [];
-  const onTrim = vi.fn((start: number, end: number, moving: 'start' | 'end') => {
-    const t = clampTrim(start, end, 1000, max, moving);
+  const onTrim = vi.fn((start: number, end: number, moving: 'start' | 'end' | 'move') => {
+    const t = clampTrim(start, end, 1000, max, moving === 'move' ? 'both' : moving);
     if (t) changes.push(t);
     return t;
   });
@@ -75,12 +75,38 @@ describe('wave viewer — trim handles', () => {
     expect(meta.textContent).toContain('trim 200–202 (2)');
   });
 
-  it('a drag away from the handles pans instead of trimming', () => {
+  it('a drag outside the band pans instead of trimming', () => {
     const { canvas, onTrim } = mount();
-    mouse(canvas, 'mousedown', 500);
-    mouse(document, 'mousemove', 520);
-    mouse(document, 'mouseup', 520);
+    mouse(canvas, 'mousedown', 100);
+    mouse(document, 'mousemove', 120);
+    mouse(document, 'mouseup', 120);
     expect(onTrim).not.toHaveBeenCalled();
+  });
+
+  it('inside the band the cursor says it can be moved (grab)', () => {
+    const { canvas } = mount();
+    mouse(canvas, 'mousemove', 500);
+    expect(canvas.style.cursor).toBe('grab');
+    mouse(canvas, 'mousemove', 100);
+    expect(canvas.style.cursor).toBe('');
+  });
+
+  it('dragging inside the band moves the whole selection (same length)', () => {
+    const { canvas, onTrim, meta } = mount();
+    mouse(canvas, 'mousedown', 500);
+    mouse(document, 'mousemove', 600);
+    expect(onTrim).toHaveBeenLastCalledWith(300, 900, 'move');
+    mouse(document, 'mousemove', 300);
+    mouse(document, 'mouseup', 300);
+    expect(meta.textContent).toContain('trim 0–600 (600)'); // stops at the start, keeps its length
+  });
+
+  it('a moved band stops at the end of the sample, keeping its length', () => {
+    const { canvas, meta } = mount();
+    mouse(canvas, 'mousedown', 500);
+    mouse(document, 'mousemove', 950);
+    mouse(document, 'mouseup', 950);
+    expect(meta.textContent).toContain('trim 400–1000 (600)');
   });
 
   it('one finger on a handle drags it (phones)', () => {
@@ -97,6 +123,21 @@ describe('wave viewer — trim handles', () => {
     touch('touchend', 700);
     expect(meta.textContent).toContain('trim 200–710 (510)'); // the handle moves by the finger's travel
   });
+
+  it('one finger inside the band moves the whole selection (phones)', () => {
+    const { canvas, meta } = mount();
+    const touch = (type: string, x: number): void => {
+      const ev = new Event(type, { bubbles: true, cancelable: true }) as Event & { touches: unknown; changedTouches: unknown };
+      const list = type === 'touchend' ? [] : [{ clientX: x, clientY: 70 }];
+      Object.defineProperty(ev, 'touches', { value: list });
+      Object.defineProperty(ev, 'changedTouches', { value: [{ clientX: x, clientY: 70 }] });
+      canvas.dispatchEvent(ev);
+    };
+    touch('touchstart', 500);
+    touch('touchmove', 450);
+    touch('touchend', 450);
+    expect(meta.textContent).toContain('trim 150–750 (600)');
+  });
 });
 
 describe('wave viewer — trim commit (one undo step per drag)', () => {
@@ -105,7 +146,7 @@ describe('wave viewer — trim commit (one undo step per drag)', () => {
     const root = document.createElement('div');
     document.body.appendChild(root);
     const onCommit = vi.fn();
-    const viewer = makeWaveViewer(root, { trim: { onChange: (s, e, m) => clampTrim(s, e, 1000, 65534, m), onCommit } });
+    const viewer = makeWaveViewer(root, { trim: { onChange: (s, e, m) => clampTrim(s, e, 1000, 65534, m === 'move' ? 'both' : m), onCommit } });
     viewer.setSample(new Int16Array(1000));
     viewer.setTrim({ start: 200, end: 800 });
     const canvas = root.querySelector('canvas') as HTMLCanvasElement;
@@ -115,9 +156,9 @@ describe('wave viewer — trim commit (one undo step per drag)', () => {
     expect(onCommit).not.toHaveBeenCalled();
     mouse(document, 'mouseup', 740);
     expect(onCommit).toHaveBeenCalledTimes(1);
-    mouse(canvas, 'mousedown', 500); // a pan
-    mouse(document, 'mousemove', 520);
-    mouse(document, 'mouseup', 520);
+    mouse(canvas, 'mousedown', 100); // a pan
+    mouse(document, 'mousemove', 120);
+    mouse(document, 'mouseup', 120);
     expect(onCommit).toHaveBeenCalledTimes(1);
   });
 });

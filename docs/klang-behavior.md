@@ -199,6 +199,9 @@ Derived:
   import. 8-bit conversion is V1.5 `To8Bit` (round half away from zero, clamp).
 - **Trim**: start / end handles in the wave view (and number fields); the
   selection is ≥ 2 samples, always even, ≤ 65534 (the per-sample limit).
+  *"Whole trimming area should be able to be moved around by dragging"*: a drag
+  inside the band (mouse or one finger) moves the selection, same length, kept
+  inside the sample.
   *"those should not autotrim but the system should complain if user tries to add
   too many samples and not allow to export and give error about too big sample
   block"*: going over the 32767-byte block is allowed while editing; the popup

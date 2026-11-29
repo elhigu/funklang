@@ -15,11 +15,12 @@ export interface WaveViewerOptions {
    *  would destroy the canvas mid-drag and break the drag handler. */
   onLoopCommit?: (() => void) | undefined;
   /** Trim mode (the SAMPLES popup): the band is a [start, end) selection with a
-   *  draggable handle at each edge (mouse, or one finger). `onChange` gets the
-   *  proposed position of the handle being dragged and returns the clamped
-   *  selection to show (null = leave it as it was) — the handles stop there. */
+   *  draggable handle at each edge (mouse, or one finger); dragging inside the
+   *  band moves the whole selection ('move', same length, kept inside the
+   *  sample). `onChange` gets the proposed selection and returns the clamped one
+   *  to show (null = leave it as it was) — the handles stop there. */
   trim?: {
-    onChange: (start: number, end: number, moving: 'start' | 'end') => { start: number; end: number } | null;
+    onChange: (start: number, end: number, moving: 'start' | 'end' | 'move') => { start: number; end: number } | null;
     /** Called ONCE when a trim-handle drag ends (mouse up / finger lift) — the
      *  host seals its undo step there, so one drag = one undo. */
     onCommit?: (() => void) | undefined;
@@ -58,7 +59,7 @@ const W = 800;
 const H = 140;
 
 interface DragState {
-  kind: 'pan' | 'loop-start' | 'trim-start' | 'trim-end';
+  kind: 'pan' | 'loop-start' | 'trim-start' | 'trim-end' | 'trim-move';
   startX: number;
   startStart: number;
   startEnd: number;
@@ -195,10 +196,29 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
     if (ds > px && de > px) return null;
     return ds <= de ? 'start' : 'end';
   };
-  /** Drag a trim handle by `dxSamples` from where the drag began; the host clamps. */
+  /** Is a client x inside the trim band (between the handles)? */
+  const insideTrim = (clientX: number): boolean => {
+    if (!trim) return false;
+    const x = clientX - canvas.getBoundingClientRect().left;
+    return x > sampleToX(trim.start) && x < sampleToX(trim.end);
+  };
+  /** The trim drag a press at `clientX` starts: a handle, the band, or none. */
+  const trimDragAt = (clientX: number, px: number): DragState['kind'] | null => {
+    const edge = trimEdgeAt(clientX, px);
+    if (edge) return edge === 'start' ? 'trim-start' : 'trim-end';
+    return insideTrim(clientX) ? 'trim-move' : null;
+  };
+  /** Drag a trim handle (or the whole band) by `dxSamples` from where the drag began; the host clamps. */
   const moveTrim = (d: DragState, dxSamples: number): void => {
-    const moving = d.kind === 'trim-start' ? 'start' : 'end';
     const s0 = d.startLoopOfs, e0 = d.startLoopLen; // trim drags reuse these as start / end
+    if (d.kind === 'trim-move') {
+      const len = e0 - s0;
+      const ns = Math.max(0, Math.min(total() - len, Math.round(s0 + dxSamples)));
+      const next = opts.trim!.onChange(ns, ns + len, 'move');
+      if (next) { trim = next; paint(); }
+      return;
+    }
+    const moving = d.kind === 'trim-start' ? 'start' : 'end';
     const ps = moving === 'start' ? Math.round(s0 + dxSamples) : s0;
     const pe = moving === 'end' ? Math.round(e0 + dxSamples) : e0;
     const next = opts.trim!.onChange(ps, pe, moving);
@@ -229,7 +249,7 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
     if (drag) return;            // active drag owns the cursor
     if (!sample) { canvas.style.cursor = ''; return; }
     if (trimMode) {
-      canvas.style.cursor = trimEdgeAt(e.clientX, EDGE_PX) ? 'ew-resize' : '';
+      canvas.style.cursor = trimEdgeAt(e.clientX, EDGE_PX) ? 'ew-resize' : insideTrim(e.clientX) ? 'grab' : '';
       return;
     }
     if (showLoop && loopLength > 0) {
@@ -244,10 +264,11 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
   canvas.addEventListener('mousedown', (e) => {
     if (!sample) return;
     e.preventDefault();
-    const edge = trimMode ? trimEdgeAt(e.clientX, EDGE_PX) : null;
-    if (edge && trim) {
+    const tk = trimMode ? trimDragAt(e.clientX, EDGE_PX) : null;
+    if (tk && trim) {
+      if (tk === 'trim-move') canvas.style.cursor = 'grabbing';
       drag = {
-        kind: edge === 'start' ? 'trim-start' : 'trim-end', startX: e.clientX,
+        kind: tk, startX: e.clientX,
         startStart: viewStart, startEnd: viewEnd,
         startLoopOfs: trim.start, startLoopLen: trim.end,
       };
@@ -280,7 +301,7 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
     const rect = canvas.getBoundingClientRect();
     const span = drag.startEnd - drag.startStart;
     const dxSamples = ((e.clientX - drag.startX) / rect.width) * span;
-    if (drag.kind === 'trim-start' || drag.kind === 'trim-end') {
+    if (drag.kind === 'trim-start' || drag.kind === 'trim-end' || drag.kind === 'trim-move') {
       moveTrim(drag, dxSamples);
     } else if (drag.kind === 'pan') {
       let s = Math.round(drag.startStart - dxSamples);
@@ -310,7 +331,8 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
   };
   const onUp = (): void => {
     if (drag?.kind === 'loop-start' && opts.onLoopCommit) opts.onLoopCommit();
-    if ((drag?.kind === 'trim-start' || drag?.kind === 'trim-end') && opts.trim?.onCommit) opts.trim.onCommit();
+    if ((drag?.kind === 'trim-start' || drag?.kind === 'trim-end' || drag?.kind === 'trim-move') && opts.trim?.onCommit) opts.trim.onCommit();
+    if (drag?.kind === 'trim-move') canvas.style.cursor = 'grab';
     drag = null;
   };
   document.addEventListener('mousemove', onMove);
@@ -329,11 +351,11 @@ export function makeWaveViewer(root: HTMLElement, opts: WaveViewerOptions = {}):
   canvas.addEventListener('touchstart', (e) => {
     if (trimMode && sample && trim && e.touches.length === 1) {
       const t0 = e.touches[0]!;
-      const edge = trimEdgeAt(t0.clientX, TOUCH_EDGE_PX);
-      if (edge) {
+      const tk = trimDragAt(t0.clientX, TOUCH_EDGE_PX);
+      if (tk) {
         e.preventDefault();
         touchDrag = {
-          kind: edge === 'start' ? 'trim-start' : 'trim-end', startX: t0.clientX,
+          kind: tk, startX: t0.clientX,
           startStart: viewStart, startEnd: viewEnd, startLoopOfs: trim.start, startLoopLen: trim.end,
         };
         return;

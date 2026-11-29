@@ -223,7 +223,7 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     trim: {
       onChange: (s, e, moving) => {
         if (!edit || slot === null) return null;
-        const t = clampTrim(s, e, edit.full.length, maxLen(slot), moving);
+        const t = clampTrim(s, e, edit.full.length, maxLen(slot), moving === 'move' ? 'both' : moving);
         if (t) trimTo(t);
         return t;
       },

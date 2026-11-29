@@ -40,7 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is written into the selected slot at once; every edit then goes into the slot
   live, one undo step per gesture: left / right / mixed (a mono file says so),
   the rate on a slider (16574 Hz = original pitch at C-3; lower = smaller and
-  duller), start / end trim handles in the wave view or sliders (nothing is trimmed
+  duller), start / end trim handles in the wave view or sliders, or drag inside the
+  band to move the whole selection (nothing is trimmed
   to fit the budget: over 32767 bytes the popup says the sample block is too big
   and EXPORT refuses the code), ADPCM and the name. Selecting a slot brings its settings back while
   the original audio is in memory. A slot from a patch file shows its stored data
