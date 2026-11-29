@@ -136,3 +136,23 @@ for (const vp of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'phone'
     await expect(page.locator('#smp-rows tr[data-slot="11"]')).toBeInViewport();
   });
 }
+
+test('SAMPLES: a finger on the rate knob opens the touch tuner; Esc closes only the tuner (phone)', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await openSamples(page);
+  await page.locator('#smp-file').setInputFiles({ name: 'tone.wav', mimeType: 'audio/wav', buffer: toneWav() });
+  await expect(page.locator('#smp-budget')).toHaveText('16574 / 32767');
+  await page.locator('#smp-rate .kbar').tap();
+  await expect(page.locator('#touch-tuner-overlay')).toBeVisible();
+  const bar = (await page.locator('#touch-tuner-overlay .tt-knob .kbar').boundingBox())!;
+  await page.mouse.click(bar.x + bar.width * 0.2, bar.y + bar.height / 2);
+  await expect(page.locator('#smp-budget')).not.toHaveText('16574 / 32767');
+  const rate = await knobVal(page, '#smp-rate');
+  expect(rate).toBeLessThan(16574);
+  await expect(page.locator('#smp-budget')).toHaveText(`${rate - (rate & 1)} / 32767`); // 1 s at the new rate, even
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#touch-tuner-overlay')).toHaveCount(0);
+  await expect(page.locator('#samples-overlay')).not.toHaveClass(/hidden/);
+  await ctx.close();
+});
