@@ -204,7 +204,6 @@ describe('code export modal · sample files (WAV / XM / .mod / test .mod)', () =
     input.dispatchEvent(new Event('change'));
   };
   const status = (): string => root.querySelector('#export-status')!.textContent ?? '';
-  const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
   it('offers every sample export', () => {
     mountCodeExportModal(root).open(patchWithTwo(), 3);
@@ -251,8 +250,7 @@ describe('code export modal · sample files (WAV / XM / .mod / test .mod)', () =
     song[950] = 2; song[953] = 1; song.set([0x4d, 0x2e, 0x4b, 0x2e], 1080);
     song[1084 + 1024 + 5] = 0x77; // pattern 1 data
     upload('up-mod', 'mysong.mod', song);
-    await settle(); await settle();
-    expect(names).toEqual(['mysong.mod']);
+    await vi.waitFor(() => expect(names).toEqual(['mysong.mod']));
     const out = await bytesOf(created[0]!);
     expect(out.length).toBe(1084 + 2 * 1024 + 1200);
     expect(out[1084 + 1024 + 5]).toBe(0x77);
@@ -263,13 +261,11 @@ describe('code export modal · sample files (WAV / XM / .mod / test .mod)', () =
   it('refuses an upload that is no module with V1.5\'s message and downloads nothing', async () => {
     mountCodeExportModal(root).open(patchWithTwo(), 0);
     upload('up-mod', 'x.mod', new Uint8Array(2000));
-    await settle(); await settle();
+    await vi.waitFor(() => expect(status()).toBe('Not an Amiga mod file!!'));
     expect(names).toEqual([]);
-    expect(status()).toBe('Not an Amiga mod file!!');
     upload('up-xm', 'x.xm', new Uint8Array(2000));
-    await settle(); await settle();
+    await vi.waitFor(() => expect(status()).toBe('Not an XM file (Extended Module 1.04)!!'));
     expect(names).toEqual([]);
-    expect(status()).toBe('Not an XM file (Extended Module 1.04)!!');
     restore();
   });
 

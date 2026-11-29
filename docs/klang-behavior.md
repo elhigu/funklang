@@ -242,7 +242,12 @@ Derived:
 - **Space / ▶** play the slot's data (ADPCM-decoded when on) at the popup's own
   note (default C-3), independent of the top bar's NOTE.
 - A mono file shows the channel radios disabled with "mono".
-- The slot list is a bounded scroll region (wheel / finger).
+- The slot list is a bounded scroll region. *"wheel on top of slot list should
+  select prev / next slot and if there is scroll bar it should behave the same way
+  with the instrument list"*: the wheel steps the selected slot (wrapping) and the
+  list scrolls to keep it in view; a finger still scrolls the list.
+  *"when slot is selected it should also play it back"*: a click or wheel step
+  that selects a slot plays it (at the popup's note); an empty slot is silent.
 - **Drag** a slot's ⠿ handle onto another slot: the two swap (a move when the
   target is empty); every imported op (fn 20, slot index in `gain`) is remapped so
   the patch renders bit-identically; a sample still named after its old slot's

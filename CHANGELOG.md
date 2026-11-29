@@ -34,7 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you reorder.
 - **SAMPLES — a sample library** (top menu; works on a phone): the patch's 12
   import slots with their names, lengths, ADPCM flags and the 32767-byte import
-  budget, in a list that scrolls, above an editor for the selected slot. Load any
+  budget, in a list the mouse wheel steps through slot by slot (like the
+  instrument list; selecting a slot plays it), above an editor for the selected slot. Load any
   audio the browser can decode (WAV, MP3, OGG, FLAC, M4A …) or a RAW file and it
   is written into the selected slot at once; every edit then goes into the slot
   live, one undo step per gesture: left / right / mixed (a mono file says so),

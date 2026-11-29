@@ -119,6 +119,39 @@ describe('SAMPLES popup — slot list', () => {
     expect(row(2).textContent).toContain('snare');
   });
 
+  it('the wheel over the list steps the selected slot (wrapping, like the instrument list) and loads it', () => {
+    const p = emptyPatch();
+    p.importedSamples[1] = { name: 'two', data: new Int8Array(300), adpcm: false };
+    const { $, root, select } = setup(p);
+    const wheel = (dy: number): boolean => $('#smp-list').dispatchEvent(new WheelEvent('wheel', { deltaY: dy, bubbles: true, cancelable: true }));
+    const selected = (): string | undefined => (root.querySelector('tr.smp-selected') as HTMLElement | null)?.dataset['slot'];
+    expect(wheel(100)).toBe(false); // the list doesn't scroll itself: the selection does
+    expect(selected()).toBe('0');
+    wheel(100);
+    expect(selected()).toBe('1');
+    expect($('.smp-wave-meta').textContent).toContain('len 300');
+    wheel(-100); wheel(-100);
+    expect(selected()).toBe('11'); // wraps past the top
+    select(11); wheel(100);
+    expect(selected()).toBe('0'); // and past the bottom
+  });
+
+  it('selecting a slot (click or wheel) plays it, like the instrument list; an empty slot is silent', () => {
+    const p = emptyPatch();
+    p.importedSamples[1] = { name: 'two', data: Int8Array.from({ length: 300 }, (_, i) => (i % 20) - 10), adpcm: false };
+    const { $, select, play, played } = setup(p);
+    select(1);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(played().s.length).toBe(300);
+    expect(played().rate).toBe(noteRateHz('C-3'));
+    select(4);
+    expect(play).toHaveBeenCalledTimes(1);
+    $('#smp-list').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true }));
+    $('#smp-list').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true }));
+    $('#smp-list').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true }));
+    expect(play).toHaveBeenCalledTimes(2); // landed on slot 2 (index 1) again
+  });
+
   it('no intro paragraph and no Save button: the panel copy is terse (the help modal explains)', () => {
     const { root, $ } = setup();
     expect(root.textContent).not.toContain('Pick a slot, then load');

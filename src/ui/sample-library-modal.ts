@@ -381,12 +381,25 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     showLength();
   };
 
+  /** Select a slot (a click or the wheel): load it into the editor and play it, like the instrument list. */
   const select = (k: number): void => {
     slot = k;
     showError('');
     renderRows();
     loadSlot();
+    playSlot(k);
   };
+
+  // The wheel over the list steps the selection (wrapping), like the instrument
+  // list; the list scrolls only to keep the selected slot in view.
+  listEl.addEventListener('wheel', (e) => {
+    if (e.deltaY === 0) return;
+    e.preventDefault();
+    const dir = e.deltaY > 0 ? 1 : -1;
+    const k = slot === null ? (dir > 0 ? 0 : N_IMPORTS - 1) : (slot + dir + N_IMPORTS) % N_IMPORTS;
+    select(k);
+    scrollToSlot(k);
+  }, { passive: false });
 
   /** ADPCM on / off for a slot; the selected slot's trim shrinks back into the budget. */
   const setAdpcm = (k: number, on: boolean): void => {

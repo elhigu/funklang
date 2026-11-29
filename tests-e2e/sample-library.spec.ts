@@ -122,7 +122,7 @@ test('SAMPLES: drag a sample to another slot with a finger (phone, touch)', asyn
 });
 
 for (const vp of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'phone', width: 390, height: 844 }]) {
-  test(`SAMPLES: the mouse wheel over the slot list scrolls the list (${vp.name})`, async ({ page }) => {
+  test(`SAMPLES: the mouse wheel over the slot list steps the slot; the list scrolls to keep it in view (${vp.name})`, async ({ page }) => {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await openSamples(page);
     const list = page.locator('#smp-list');
@@ -131,9 +131,12 @@ for (const vp of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'phone'
     expect(dims.sh).toBeGreaterThan(dims.ch); // a bounded region: 12 rows don't all fit
     const box = (await page.locator('#smp-rows tr[data-slot="1"]').boundingBox())!;
     await page.mouse.move(box.x + 30, box.y + box.height / 2);
-    await page.mouse.wheel(0, 120);
+    for (let i = 0; i < 11; i++) await page.mouse.wheel(0, 120);
+    await expect(page.locator('#smp-rows tr.smp-selected')).toHaveAttribute('data-slot', '10');
     await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-    await expect(page.locator('#smp-rows tr[data-slot="11"]')).toBeInViewport();
+    await expect(page.locator('#smp-rows tr[data-slot="10"]')).toBeInViewport();
+    await page.mouse.wheel(0, -120);
+    await expect(page.locator('#smp-rows tr.smp-selected')).toHaveAttribute('data-slot', '9');
   });
 }
 
