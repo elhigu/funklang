@@ -151,6 +151,28 @@ function adpcmPatch(lens: number[], adpcm: boolean[], reads: number[][]): Patch 
   return p;
 }
 
+/** Empty instruments around readers (aklang2asm `-unz`: an empty instrument has no routine
+ *  and length 0, also for the chord checks and the mapped `#length` immediates): 1 empty,
+ *  2 clones and chords 1, 3 empty, 4 looped. */
+function emptySource(): Patch {
+  const p = emptyPatch();
+  p.instruments[0]!.name = 'empty src'; p.instruments[0]!.sampleLength = 2000;
+  const r = p.instruments[1]!;
+  r.name = 'reader'; r.sampleLength = 3000;
+  r.slots = [
+    { ...emptySlot(), fn: 17, outVar: 1, gain: 0, gainVal: 0, val2Value: 10 },
+    { ...emptySlot(), fn: 18, outVar: 2, gain: 0, freq: 4, width: 7, val1: 12, val2Value: 3 },
+    { ...emptySlot(), fn: 9, outVar: 1, val1: 1, val2: 2 },
+  ];
+  p.instruments[2]!.name = 'empty 3'; p.instruments[2]!.sampleLength = 500;
+  const l = p.instruments[3]!;
+  l.name = 'looped'; l.sampleLength = 4000; l.loopOffset = 1000; l.loopLength = 2000;
+  l.slots = [{ ...emptySlot(), fn: 2, outVar: 1, freqVal: 700, gainVal: 100 }];
+  while (l.slots.length < 16) l.slots.push({ ...emptySlot() });
+  l.slots[15] = { ...emptySlot(), fn: 22, outVar: 1 };
+  return p;
+}
+
 /** A patch as AmigaKlang would see it after loading it from a file. */
 const loaded = (p: Patch): Patch => parseAkp(serializeAkp(p));
 
@@ -174,5 +196,6 @@ export const AKGEN_CASES: { name: string; patch: () => Patch }[] = [
   // ADPCM data behind 40000 delta bytes: offsets >= 32768 (`move.l a2,a6 / add.l #off,a6`).
   { name: 'adpcm_far', patch: () => loaded(adpcmPatch([40000, 3000, 0, 0, 0, 0, 0, 0, 0, 1200], [false, true, false, false, false, false, false, false, false, true],
     [[1], [9], [0]])) },
+  { name: 'unz_empty_source', patch: () => loaded(emptySource()) },
   { name: 'real_ext_patch', patch: () => parseAkp(new Uint8Array(readFileSync(join(REAL, 'ext_patch.akp')))) },
 ];

@@ -45,6 +45,14 @@ export interface AkGenState {
   usedAdpcm: boolean;
   useProgress: boolean;
   useFineProgress: boolean;
+  /** `-16` / `-unz`: 16-bit samples (signed words). */
+  wide: boolean;
+  /** `-unz`: one routine per instrument for Platon42's UNZ player (implies `wide`). */
+  unz: boolean;
+  /** `-unz`: the 1-based numbers of the instruments that got a routine, in order. */
+  unzInstruments: number[];
+  /** `-unz`: per routine, the other instruments it reads (ascending). */
+  unzDepends: Map<number, number[]>;
 }
 
 export function newAkGenState(): AkGenState {
@@ -97,5 +105,9 @@ export function newAkGenState(): AkGenState {
     // The funklang harness always runs the oracle with `-pf`.
     useProgress: true,
     useFineProgress: true,
+    wide: false,
+    unz: false,
+    unzInstruments: [],
+    unzDepends: new Map(),
   };
 }

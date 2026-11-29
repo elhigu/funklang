@@ -116,10 +116,16 @@ export function helpOverlayHtml(): string {
             a <code>.mod</code> (every instrument's rendered sample baked into an empty
             ProTracker module, ready to load in a tracker) and, when the patch has imported
             samples, <code>Isamp.raw</code> — the sample data the <code>.bin</code> reads
-            through <code>a2</code> (AmigaKlang V1.5's file). Patches the generator can't build
+            through <code>a2</code> (AmigaKlang V1.5's file). Like V1.5's <em>Export ASM Source
+            (16 bit)</em> and <em>(Archimedes)</em>, it also offers <code>exemusic16.asm</code>
+            (16-bit samples, one routine per instrument, for Platon42's UNZ player) and
+            <code>arcmusic.asm</code> (ARM code for the Acorn Archimedes, 8-bit samples) —
+            identical to <code>Aklang2Asm</code> 1.23 <code>-unz</code> / <code>-arm</code>, as
+            text only (funklang assembles neither); a button greys out, its tooltip saying why,
+            where <code>Aklang2Asm</code> itself refuses the patch for that target. Patches the generator can't build
             (e.g. a required input left unwired) read <em>size unavailable</em>. Like
             AmigaKlang V1.5, EXPORT lists the errors instead of the <code>.asm</code> /
-            <code>.bin</code> while a bytebeat formula doesn't parse or a Sample Mixer names an
+            <code>.bin</code> (and the two other asm files) while a bytebeat formula doesn't parse or a Sample Mixer names an
             instrument that isn't rendered before it (<em>Error in instruments</em>).</p>
             <h3>EXPORT · sample files</h3>
             <table class="help-kbd"><tbody>

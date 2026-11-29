@@ -3,8 +3,9 @@
 // VarsCode (1742). The per-instrument loop calls back into a dispatch hook.
 
 import type { AkGenState } from './state';
-import { dividerCode } from './helpers';
+import { dividerCode, toHex8 } from './helpers';
 import { loopGenerator } from './ops';
+import { unzHeaderCode, unzMap, unzVarsCode, unzGeneratorsCode } from './unz';
 
 /** A parsed instrument from the dan-script. */
 export interface ParsedInstrument {
@@ -155,12 +156,6 @@ function varsCode(st: AkGenState): string {
   return empty + '\t\t\t\tds.b\tAK_VarSize-AK_SmpAddr\n';
 }
 
-/** C#'s int.ToString("x8") — lowercase, 8-wide, zero-padded. */
-function toHex8(n: number): string {
-  // C# formats a 32-bit int; emulate via >>>0 for the values we see (lengths).
-  return (n >>> 0).toString(16).padStart(8, '0');
-}
-
 /**
  * Emit the whole assembly. `parsed` are the parsed instruments (in order);
  * `dispatch` emits each op body and is responsible for instance bookkeeping.
@@ -237,84 +232,89 @@ export function emitFramework(
   empty += "; - Chord generator: the end check of V1.21 only for the voices that can reach the end of\n";
   empty += ";   their source (known from the lengths); 16 bit: shorter limit to a word\n";
   empty += ";\n";
-  empty += "; Call 'AK_Generate' with the following registers set:\n";
-  empty += '; a0 = Sample Buffer Start Address (AK_SMP_LEN bytes)\n';
-  empty += '; a1 = %LARGEBUFFSIZE% Bytes Temporary Work Buffer Address (can be freed after sample rendering complete)\n';
-  empty += '; a2 = External Samples Address (need not be in chip memory, and can be freed after sample rendering complete)\n';
-  empty += '; a3 = Rendering Progress Address (2 modes available... see below)\n';
-  empty += ';\n';
-  empty += '; AK_FINE_PROGRESS equ 0 = rendering progress as a byte (current instrument number)\n';
-  empty += '; AK_FINE_PROGRESS equ 1 = rendering progress as a long (current sample byte)\n';
-  empty += ';\n';
-  empty += dividerCode();
-  empty += '\n';
-  empty += 'AK_USE_PROGRESS\t\t\tequ ' + (st.useProgress ? '1' : '0') + '\n';
-  empty += 'AK_FINE_PROGRESS\t\tequ ' + (st.useFineProgress ? '1' : '0') + '\n';
-  empty += 'AK_FINE_PROGRESS_LEN\tequ %FINEPROGRESSLEN%\n';
-  empty += 'AK_SMP_LEN\t\t\t\tequ %SAMPLESIZE%\n';
-  empty += 'AK_EXT_SMP_LEN\t\t\tequ ' + st.externalSampleTotalLength + '\n';
-  empty += 'AK_TMP_LEN\t\t\t\tequ %LARGEBUFFSIZE%\n';
-  empty += 'AK_VERSION\t\t\t\tequ 123\n';
-  empty += 'AK_16BIT\t\t\t\tequ 0\t\t; 1 = 16 bit samples (signed words)\n';
-  empty += '\n';
-  empty += 'AK_Generate:\n';
-  empty += '\n';
-  empty += '\t\t\t\tlea\t\tAK_Vars(pc),a5\n';
-  empty += '\n';
-  empty += '\t\t\t\tifne\tAK_USE_PROGRESS\n';
-  empty += '\t\t\t\t\tifeq\tAK_FINE_PROGRESS\n';
-  empty += '\t\t\t\t\t\tmove.b\t#-1,(a3)\n';
-  empty += '\t\t\t\t\telse\n';
-  empty += '\t\t\t\t\t\tmove.l\t#0,(a3)\n';
-  empty += '\t\t\t\t\tendif\n';
-  empty += '\t\t\t\tendif\n';
-  empty += '\n';
-  empty += '\t\t\t\t; Create sample & external sample base addresses\n';
-  empty += '\t\t\t\tlea\t\tAK_SmpLen(a5),a6\n';
-  empty += '\t\t\t\tlea\t\tAK_SmpAddr(a5),a4\n';
-  empty += '\t\t\t\tmove.l\ta0,d0\n';
-  empty += '\t\t\t\tmoveq\t#31-1,d7\n';
-  empty += '.SmpAdrLoop\t\tmove.l\td0,(a4)+\n';
-  empty += '\t\t\t\tadd.l\t(a6)+,d0\n';
-  empty += '\t\t\t\tdbra\td7,.SmpAdrLoop\n';
-  if (!st.externalAdpcm) {
-    empty += '\t\t\t\tmove.l\ta2,d0\n';
-    empty += '\t\t\t\tmoveq\t#' + st.externalSlots + '-1,d7\n';
-    empty += '.ExtSmpAdrLoop\tmove.l\td0,(a4)+\n';
-    empty += '\t\t\t\tadd.l\t(a6)+,d0\n';
-    empty += '\t\t\t\tdbra\td7,.ExtSmpAdrLoop\n';
+  if (st.unz) {
+    empty += unzHeaderCode(st);
   } else {
-    // Main 355-383: the external data is the delta-coded slots first, then the
-    // ADPCM blobs, so each used slot gets its own address.
-    let deltaOff = 0;
-    let adpcmOff = st.externalDeltaLength;
-    for (let k = 0; k < st.externalSampleLengthInt.length; k++) {
-      const n = st.externalSampleLengthInt[k]!;
-      if (n === 0) continue;
-      const off = st.externalSampleAdpcm[k] ? adpcmOff : deltaOff;
-      if (st.externalSampleAdpcm[k]) adpcmOff += Math.trunc((n + 1) / 2);
-      else deltaOff += n;
-      if (off < 32768) {
-        empty += '\t\t\t\tlea\t\t' + off + '(a2),a6\n';
-      } else {
-        empty += '\t\t\t\tmove.l\ta2,a6\n';
-        empty += '\t\t\t\tadd.l\t#' + off + ',a6\n';
-      }
-      empty += '\t\t\t\tmove.l\ta6,AK_ExtSmpAddr+' + k * 4 + '(a5)\n';
-    }
-  }
-  empty += '\n';
-  if (st.externalDeltaLength > 0) {
-    empty += '\t\t\t\t; Convert external samples from stored deltas\n';
-    empty += '\t\t\t\tmove.l\ta2,a6\n';
-    empty += st.externalAdpcm
-      ? '\t\t\t\tmove.w\t#' + st.externalDeltaLength + '-1,d7\n'
-      : '\t\t\t\tmove.w\t#AK_EXT_SMP_LEN-1,d7\n';
-    empty += '\t\t\t\tmoveq\t#0,d0\n';
-    empty += '.DeltaLoop\t\tadd.b\t(a6),d0\n';
-    empty += '\t\t\t\tmove.b\td0,(a6)+\n';
-    empty += '\t\t\t\tdbra\td7,.DeltaLoop\n';
+    empty += "; Call 'AK_Generate' with the following registers set:\n";
+    empty += '; a0 = Sample Buffer Start Address (AK_SMP_LEN bytes)\n';
+    empty += '; a1 = %LARGEBUFFSIZE% Bytes Temporary Work Buffer Address (can be freed after sample rendering complete)\n';
+    empty += '; a2 = External Samples Address (need not be in chip memory, and can be freed after sample rendering complete)\n';
+    empty += '; a3 = Rendering Progress Address (2 modes available... see below)\n';
+    empty += ';\n';
+    empty += '; AK_FINE_PROGRESS equ 0 = rendering progress as a byte (current instrument number)\n';
+    empty += '; AK_FINE_PROGRESS equ 1 = rendering progress as a long (current sample byte)\n';
+    empty += ';\n';
+    empty += dividerCode();
     empty += '\n';
+    empty += 'AK_USE_PROGRESS\t\t\tequ ' + (st.useProgress ? '1' : '0') + '\n';
+    empty += 'AK_FINE_PROGRESS\t\tequ ' + (st.useFineProgress ? '1' : '0') + '\n';
+    empty += 'AK_FINE_PROGRESS_LEN\tequ %FINEPROGRESSLEN%\n';
+    empty += 'AK_SMP_LEN\t\t\t\tequ %SAMPLESIZE%\n';
+    empty += 'AK_EXT_SMP_LEN\t\t\tequ ' + st.externalSampleTotalLength + '\n';
+    empty += 'AK_TMP_LEN\t\t\t\tequ %LARGEBUFFSIZE%\n';
+    empty += 'AK_VERSION\t\t\t\tequ 123\n';
+    empty += 'AK_16BIT\t\t\t\tequ ' + (st.wide ? '1' : '0') + '\t\t; 1 = 16 bit samples (signed words)\n';
+    empty += '\n';
+    empty += 'AK_Generate:\n';
+    empty += '\n';
+    empty += '\t\t\t\tlea\t\tAK_Vars(pc),a5\n';
+    empty += '\n';
+    empty += '\t\t\t\tifne\tAK_USE_PROGRESS\n';
+    empty += '\t\t\t\t\tifeq\tAK_FINE_PROGRESS\n';
+    empty += '\t\t\t\t\t\tmove.b\t#-1,(a3)\n';
+    empty += '\t\t\t\t\telse\n';
+    empty += '\t\t\t\t\t\tmove.l\t#0,(a3)\n';
+    empty += '\t\t\t\t\tendif\n';
+    empty += '\t\t\t\tendif\n';
+    empty += '\n';
+    empty += '\t\t\t\t; Create sample & external sample base addresses\n';
+    empty += '\t\t\t\tlea\t\tAK_SmpLen(a5),a6\n';
+    empty += '\t\t\t\tlea\t\tAK_SmpAddr(a5),a4\n';
+    empty += '\t\t\t\tmove.l\ta0,d0\n';
+    empty += '\t\t\t\tmoveq\t#31-1,d7\n';
+    empty += '.SmpAdrLoop\t\tmove.l\td0,(a4)+\n';
+    if (st.wide) empty += '\t\t\t\tadd.l\t(a6),d0\t\t\t; 16 bit: two bytes per sample\n';
+    empty += '\t\t\t\tadd.l\t(a6)+,d0\n';
+    empty += '\t\t\t\tdbra\td7,.SmpAdrLoop\n';
+    if (!st.externalAdpcm) {
+      empty += '\t\t\t\tmove.l\ta2,d0\n';
+      empty += '\t\t\t\tmoveq\t#' + st.externalSlots + '-1,d7\n';
+      empty += '.ExtSmpAdrLoop\tmove.l\td0,(a4)+\n';
+      empty += '\t\t\t\tadd.l\t(a6)+,d0\n';
+      empty += '\t\t\t\tdbra\td7,.ExtSmpAdrLoop\n';
+    } else {
+      // Main 355-383: the external data is the delta-coded slots first, then the
+      // ADPCM blobs, so each used slot gets its own address.
+      let deltaOff = 0;
+      let adpcmOff = st.externalDeltaLength;
+      for (let k = 0; k < st.externalSampleLengthInt.length; k++) {
+        const n = st.externalSampleLengthInt[k]!;
+        if (n === 0) continue;
+        const off = st.externalSampleAdpcm[k] ? adpcmOff : deltaOff;
+        if (st.externalSampleAdpcm[k]) adpcmOff += Math.trunc((n + 1) / 2);
+        else deltaOff += n;
+        if (off < 32768) {
+          empty += '\t\t\t\tlea\t\t' + off + '(a2),a6\n';
+        } else {
+          empty += '\t\t\t\tmove.l\ta2,a6\n';
+          empty += '\t\t\t\tadd.l\t#' + off + ',a6\n';
+        }
+        empty += '\t\t\t\tmove.l\ta6,AK_ExtSmpAddr+' + k * 4 + '(a5)\n';
+      }
+    }
+    empty += '\n';
+    if (st.externalDeltaLength > 0) {
+      empty += '\t\t\t\t; Convert external samples from stored deltas\n';
+      empty += '\t\t\t\tmove.l\ta2,a6\n';
+      empty += st.externalAdpcm
+        ? '\t\t\t\tmove.w\t#' + st.externalDeltaLength + '-1,d7\n'
+        : '\t\t\t\tmove.w\t#AK_EXT_SMP_LEN-1,d7\n';
+      empty += '\t\t\t\tmoveq\t#0,d0\n';
+      empty += '.DeltaLoop\t\tadd.b\t(a6),d0\n';
+      empty += '\t\t\t\tmove.b\td0,(a6)+\n';
+      empty += '\t\t\t\tdbra\td7,.DeltaLoop\n';
+      empty += '\n';
+    }
   }
 
   for (let j = 0; j < parsed.length; j++) {
@@ -328,6 +328,11 @@ export function emitFramework(
     st.instrumentRepeatLength.push(header[3]!);
     st.instrumentLoop.push(header[4]!);
 
+    // Main: under -unz an instrument without operators gets no routine and length 0.
+    if (statements.length === 0 && st.unz) {
+      st.instrumentLengthInt[j] = 0;
+      continue;
+    }
     if (statements.length === 0) {
       empty += dividerCode();
       empty += '; Empty Instrument\n';
@@ -335,12 +340,13 @@ export function emitFramework(
       empty += '\n';
       const num3 = parseInt(st.instrumentLength[j]!, 10);
       if (num3 !== 0) {
-        if (num3 <= 8) {
-          empty += '\t\t\t\taddq.w\t#' + st.instrumentLength[j] + ',a0\n';
-        } else if (num3 > 32767) {
-          empty += '\t\t\t\tadd.l\t#' + st.instrumentLength[j] + ',a0\n';
+        const bytes = st.wide ? num3 * 2 : num3;
+        if (bytes <= 8) {
+          empty += '\t\t\t\taddq.w\t#' + bytes + ',a0\n';
+        } else if (bytes > 32767) {
+          empty += '\t\t\t\tadd.l\t#' + bytes + ',a0\n';
         } else {
-          empty += '\t\t\t\tlea\t\t' + st.instrumentLength[j] + '(a0),a0\n';
+          empty += '\t\t\t\tlea\t\t' + bytes + '(a0),a0\n';
         }
         if (num3 <= 8) {
           empty += '\t\t\t\tifne\tAK_USE_PROGRESS\n';
@@ -364,12 +370,15 @@ export function emitFramework(
       continue;
     }
 
+    const routineStart = empty.length;
+    if (st.unz) empty += 'ak_generate_instrument_' + (j + 1) + ':\n';
     empty += dividerCode();
     empty += '; Instrument ' + (j + 1) + ' - ' + st.instrumentName[j] + '\n';
     empty += dividerCode();
     empty += '\n';
-    empty +=
-      j !== 0
+    empty += st.unz
+      ? '\t\t\t\tmoveq\t#%UNZBUFFERS%,d0\n'
+      : j !== 0
         ? '\t\t\t\tmoveq\t#' + st.currentLargeBufferInstance + ',d0\n'
         : '\t\t\t\tmoveq\t#%MAXLARGEBUFFERINSTANCES%,d0\n';
     empty += '\t\t\t\tbsr\t\tAK_ResetVars\n';
@@ -392,8 +401,12 @@ export function emitFramework(
       empty += '\n';
     }
 
-    empty += '\t\t\t\tasr.w\t#8,d0\n';
-    empty += '\t\t\t\tmove.b\td0,(a0)+\n';
+    if (st.wide) {
+      empty += '\t\t\t\tmove.w\td0,(a0)+\n';
+    } else {
+      empty += '\t\t\t\tasr.w\t#8,d0\n';
+      empty += '\t\t\t\tmove.b\td0,(a0)+\n';
+    }
     empty += '\t\t\t\tifne\tAK_USE_PROGRESS\n';
     empty += '\t\t\t\t\tifne\tAK_FINE_PROGRESS\n';
     empty += '\t\t\t\t\t\taddq.l\t#1,(a3)\n';
@@ -403,8 +416,12 @@ export function emitFramework(
     empty += '\t\t\t\tcmp.l\tAK_SmpLen+' + (j << 2) + '(a5),d7\n';
     empty += '\t\t\t\tblt\t\t.Inst' + (j + 1) + 'Loop\n';
     empty += '\n';
+    if (st.unz) {
+      empty = empty.substring(0, routineStart)
+        + empty.substring(routineStart).replaceAll('%UNZBUFFERS%', String(st.currentLargeBufferInstance));
+    }
 
-    if (st.instrumentLoop[j] === 'Y') {
+    if (st.instrumentLoop[j] === 'Y' && !st.unz) {
       empty += '\t\t\t\tmovem.l a0-a1,-(sp)\t;Stash sample base address & large buffer address for loop generator\n';
     }
     if (st.currentLargeBufferInstance > st.maxLargeBufferInstance) {
@@ -426,9 +443,23 @@ export function emitFramework(
       empty += '\n';
       empty += loopGenerator(st, st.instrumentRepeatLength[j]!, st.instrumentRepeatOffset[j]!, String(j));
       empty += '\n';
-      empty += '\t\t\t\tmovem.l (sp)+,a0-a1\t;Restore sample base address & large buffer address after loop generator\n';
-      empty += '\n';
+      if (!st.unz) {
+        empty += '\t\t\t\tmovem.l (sp)+,a0-a1\t;Restore sample base address & large buffer address after loop generator\n';
+        empty += '\n';
+      }
     }
+    // (1.23 -e early play is not offered by funklang.)
+    if (!st.unz) continue;
+    if (st.instrumentLoop[j] !== 'Y' && empty.endsWith('\n\n')) empty = empty.substring(0, empty.length - 1);
+    const deps = new Set<number>();
+    for (const m of empty.substring(routineStart).matchAll(/AK_SmpAddr\+(\d+)/g)) {
+      const n = Math.trunc(Number.parseInt(m[1]!, 10) / 4) + 1;
+      if (n !== j + 1) deps.add(n);
+    }
+    st.unzInstruments.push(j + 1);
+    st.unzDepends.set(j + 1, [...deps].sort((a, b) => a - b));
+    empty += '\t\t\t\trts\n';
+    empty += '\n';
   }
 
   if ((st.maxWordInstance & 1) === 1) {
@@ -437,19 +468,23 @@ export function emitFramework(
   empty += '\n';
   empty += dividerCode();
   empty += '\n';
-  empty += '\t\t\t\t; Clear first 2 bytes of each sample\n';
-  empty += '\t\t\t\tlea\t\tAK_SmpAddr(a5),a6\n';
-  empty += '\t\t\t\tmoveq\t#0,d0\n';
-  empty += '\t\t\t\tmoveq\t#31-1,d7\n';
-  empty += '.SmpClrLoop\t\tmove.l\t(a6)+,a4\n';
-  empty += '\t\t\t\tmove.b\td0,(a4)+\n';
-  empty += '\t\t\t\tmove.b\td0,(a4)+\n';
-  empty += '\t\t\t\tdbra\td7,.SmpClrLoop\n';
-  empty += '\n';
-  empty += '\t\t\t\trts\n';
-  empty += '\n';
-  empty += dividerCode();
-  empty += '\n';
+  if (!st.wide && !st.unz) {
+    empty += '\t\t\t\t; Clear first 2 bytes of each sample\n';
+    empty += '\t\t\t\tlea\t\tAK_SmpAddr(a5),a6\n';
+    empty += '\t\t\t\tmoveq\t#0,d0\n';
+    empty += '\t\t\t\tmoveq\t#31-1,d7\n';
+    empty += '.SmpClrLoop\t\tmove.l\t(a6)+,a4\n';
+    empty += '\t\t\t\tmove.b\td0,(a4)+\n';
+    empty += '\t\t\t\tmove.b\td0,(a4)+\n';
+    empty += '\t\t\t\tdbra\td7,.SmpClrLoop\n';
+  }
+  if (!st.unz) {
+    empty += '\n';
+    empty += '\t\t\t\trts\n';
+    empty += '\n';
+    empty += dividerCode();
+    empty += '\n';
+  }
   empty += clearVarsCode(st);
   if (st.usedAdpcm) {
     empty += '\n';
@@ -458,11 +493,19 @@ export function emitFramework(
   empty += '\n';
   empty += dividerCode();
   empty += '\n';
-  empty += varsCode(st);
-  empty += '\n';
-  empty += dividerCode();
+  if (st.unz) {
+    empty = unzMap(st, empty);
+    empty += unzVarsCode(st);
+    empty += '\n';
+    empty += dividerCode();
+    empty += unzGeneratorsCode(st);
+  } else {
+    empty += varsCode(st);
+    empty += '\n';
+    empty += dividerCode();
+  }
 
-  empty = empty.replaceAll('%SAMPLESIZE%', String(st.sampleTotalLength));
+  empty = empty.replaceAll('%SAMPLESIZE%', String(st.wide ? st.sampleTotalLength * 2 : st.sampleTotalLength));
   empty = empty.replaceAll('%FINEPROGRESSLEN%', String(st.fineProgressLength));
   empty = empty.replaceAll('%LARGEBUFFSIZE%', String(st.maxLargeBufferInstance * 4096));
   empty = empty.replaceAll('%MAXLARGEBUFFERINSTANCES%', String(st.maxLargeBufferInstance));

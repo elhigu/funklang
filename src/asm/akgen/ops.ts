@@ -1062,6 +1062,7 @@ export function chordGen(st: AkGenState, output: string, inputs: string[]): stri
   const chk = chordChecks(st, inputs[1]!,
     [Number.parseInt(inputs[2]!, 10), Number.parseInt(inputs[3]!, 10), Number.parseInt(inputs[4]!, 10)], text);
   const flag = chk[1] || chk[2] || chk[3];
+  if (st.wide) return chordGenWide(st, newValue, newValue2, instanceOffset, [chordValue, chordValue2, chordValue3], text, num, chk);
   let empty = '';
   empty += '\t\t\t\tmove.l\tAK_SmpAddr+@BS(a5),a4\n';
   if (chk[0] || flag) empty += '\t\t\t\tmove.l\tAK_SmpLen+@BS(a5),a6\n';
@@ -1127,6 +1128,68 @@ export function chordGen(st: AkGenState, output: string, inputs: string[]): stri
   return empty;
 }
 
+/** aklang2asm 1.23 ChordGenWide (-16 / -unz): every voice halved, summed in 32 bit,
+ *  limited to a word with swap / eor; the shift is samples, so twice the bytes. */
+function chordGenWide(st: AkGenState, outReg: string, instance: string, basesample: string,
+  notes: string[], shift: string, shiftInt: number, check: boolean[]): string {
+  const flag = check[1] || check[2] || check[3];
+  let e = '';
+  e += '\t\t\t\tmove.l\tAK_SmpAddr+@BS(a5),a4\n';
+  if (check[0] || flag) e += '\t\t\t\tmove.l\tAK_SmpLen+@BS(a5),a6\n';
+  if (check[0]) {
+    e += '\t\t\t\tmoveq\t#0,d6\n';
+    e += '\t\t\t\tcmp.l\ta6,d7\n';
+    e += '\t\t\t\tbge.s\t.ChordEnd0_' + st.localLabel + '\n';
+  }
+  e += '\t\t\t\tmove.l\td7,d4\n';
+  e += '\t\t\t\tadd.l\td4,d4\n';
+  e += '\t\t\t\tmove.w\t(a4,d4.l),d6\n';
+  e += '\t\t\t\tasr.w\t#1,d6\n';
+  e += '\t\t\t\text.l\td6\n';
+  if (check[0]) e += '.ChordEnd0_' + st.localLabel + '\n';
+  if (!shift.includes('#')) {
+    e += '\t\t\t\tmove.w\t@SH,d4\n';
+    e += '\t\t\t\tand.w\t#255,d4\n';
+    e += '\t\t\t\tadd.w\td4,a4\n';
+    e += '\t\t\t\tadd.w\td4,a4\n';
+    if (flag) e += '\t\t\t\tsub.w\td4,a6\n';
+  } else if (shiftInt !== 0) {
+    e += shiftInt * 2 > 8 ? '\t\t\t\tadd.w\t#' + shiftInt * 2 + ',a4\n' : '\t\t\t\taddq.w\t#' + shiftInt * 2 + ',a4\n';
+    if (flag) e += '\t\t\t\tsub.w\t#' + shiftInt + ',a6\n';
+  }
+  for (let i = 0; i < 3; i++) {
+    if (notes[i] === '#0' || (i >= 1 && notes[i] === notes[0]) || (i === 2 && notes[i] === notes[1])) continue;
+    const v = 'AK_OpInstance+AK_CHORD' + (i + 1) + '+@IN(a5)';
+    e += '\t\t\t\tmoveq\t#0,d4\n';
+    e += '\t\t\t\tmove.w\t' + v + ',d4\n';
+    e += '\t\t\t\tadd.l\t' + notes[i] + ',' + v + '\n';
+    if (check[i + 1]) {
+      e += '\t\t\t\tcmp.l\ta6,d4\n';
+      e += '\t\t\t\tbge.s\t.ChordEnd' + (i + 1) + '_' + st.localLabel + '\n';
+    }
+    e += '\t\t\t\tadd.l\td4,d4\n';
+    e += '\t\t\t\tmove.w\t(a4,d4.l),d5\n';
+    e += '\t\t\t\tasr.w\t#1,d5\n';
+    e += '\t\t\t\text.l\td5\n';
+    e += '\t\t\t\tadd.l\td5,d6\n';
+    if (check[i + 1]) e += '.ChordEnd' + (i + 1) + '_' + st.localLabel + '\n';
+  }
+  e += '\t\t\t\tmove.w\td6,d5\n';
+  e += '\t\t\t\text.l\td5\n';
+  e += '\t\t\t\tcmp.l\td6,d5\n';
+  e += '\t\t\t\tbeq.s\t.NoClampChord_' + st.localLabel + '\n';
+  e += '\t\t\t\tswap\td6\n';
+  e += '\t\t\t\teor.w\t#$7fff,d6\n';
+  e += '.NoClampChord_' + st.localLabel + '\n';
+  e += '\t\t\t\tmove.w\td6,@OR\n';
+  e = e.replaceAll('@OR', outReg);
+  e = e.replaceAll('@IN', instance);
+  e = e.replaceAll('@BS', basesample);
+  e = e.replaceAll('@SH', shift);
+  st.currentWordInstance += 6;
+  return e;
+}
+
 /** aklang2asm 1.23 ChordChecks: [base, voice1, voice2, voice3] — whether that
  *  read can reach the end of the source. Unknown / non-earlier sources check all. */
 function chordChecks(st: AkGenState, source: string, notes: number[], shift: string): boolean[] {
@@ -1143,8 +1206,13 @@ function chordChecks(st: AkGenState, source: string, notes: number[], shift: str
   return res;
 }
 
-/** aklang2asm 1.23 ReadSample (8-bit): byte at before(a4,index.l) → word. */
-function readSample(index: string, before: string, target: string): string {
+/** aklang2asm 1.23 ReadSample: 8-bit, the byte at before(a4,index.l) → word; 16-bit (-16 /
+ *  -unz), the word at 2·before(a4 + index, index.l). */
+function readSample(st: AkGenState, index: string, before: string, target: string): string {
+  if (st.wide) {
+    return '\t\t\t\tadd.l\t' + index + ',a4\n'
+      + '\t\t\t\tmove.w\t' + (before === '' ? '' : String(Number.parseInt(before, 10) * 2)) + '(a4,' + index + '.l),' + target + '\n';
+  }
   return '\t\t\t\tmove.b\t' + before + '(a4,' + index + '.l),' + target + '\n'
     + '\t\t\t\tasl.w\t#8,' + target + '\n';
 }
@@ -1170,7 +1238,7 @@ export function clone(st: AkGenState, output: string, inputs: string[]): string 
       : text2 + '\t\t\t\tcmp.l\tAK_SmpLen+@BS(a5),d6\n';
   text2 = text2 + '\t\t\t\tbge.s\t.NoClone_' + st.localLabel + '\n';
   text2 += '\t\t\t\tmove.l\tAK_SmpAddr+@BS(a5),a4\n';
-  text2 += readSample(num > 0 ? 'd6' : 'd7', '', '@OR');
+  text2 += readSample(st, num > 0 ? 'd6' : 'd7', '', '@OR');
   text2 = text2 + '.NoClone_' + st.localLabel + '\n';
   text2 = text2.replaceAll('@OR', newValue);
   text2 = text2.replaceAll('@BS', instanceOffset);
@@ -1194,7 +1262,7 @@ export function cloneReverse(st: AkGenState, output: string, inputs: string[]): 
   empty = empty + '\t\t\t\tbge.s\t.NoCloneR_' + st.localLabel + '\n';
   empty += '\t\t\t\tmove.l\tAK_SmpAddr+@BS+4(a5),a4\n';
   empty += '\t\t\t\tneg.l\td6\n';
-  empty += readSample('d6', '-1', '@OR');
+  empty += readSample(st, 'd6', '-1', '@OR');
   empty = empty + '.NoCloneR_' + st.localLabel + '\n';
   empty = empty.replaceAll('@OR', newValue);
   empty = empty.replaceAll('@BS', instanceOffset);
@@ -1234,11 +1302,11 @@ export function cloneTranspose(st: AkGenState, output: string, inputs: string[],
   }
   if (!reverse) {
     t += '\t\t\t\tmove.l\tAK_SmpAddr+@BS(a5),a4\n';
-    t += readSample('d6', '', '@OR');
+    t += readSample(st, 'd6', '', '@OR');
   } else {
     t += '\t\t\t\tmove.l\tAK_SmpAddr+@BS+4(a5),a4\n';
     t += '\t\t\t\tneg.l\td6\n';
-    t += readSample('d6', '-1', '@OR');
+    t += readSample(st, 'd6', '-1', '@OR');
   }
   t = t + '.NoCloneT_' + st.localLabel + '\n';
   t = t.replaceAll('@OR', newValue);
@@ -1264,7 +1332,9 @@ export function importedSample(st: AkGenState, output: string, inputs: string[])
   empty += '\t\t\t\tcmp.l\tAK_ExtSmpLen+@BS(a5),d7\n';
   empty = empty + '\t\t\t\tbge.s\t.NoCloneIS_' + st.localLabel + '\n';
   empty += '\t\t\t\tmove.l\tAK_ExtSmpAddr+@BS(a5),a4\n';
-  empty += readSample('d7', '', '@OR');
+  // 1.23 inlines this 8-bit read (imports stay 8 bit under -16 / -unz too).
+  empty += '\t\t\t\tmove.b\t(a4,d7.l),@OR\n';
+  empty += '\t\t\t\tasl.w\t#8,@OR\n';
   empty = empty + '.NoCloneIS_' + st.localLabel + '\n';
   empty = empty.replaceAll('@OR', newValue);
   return empty.replaceAll('@BS', instanceOffset);
@@ -1284,7 +1354,7 @@ function importedSampleAdpcm(st: AkGenState, outReg: string, basesample: string)
   empty += '\t\t\t\tlea\t\tAK_OpInstance+@IN(a5),a6\n';
   empty += '\t\t\t\tbsr\t\tAK_AdpcmNext\n';
   empty += '\t\t\t\tmove.w\td6,@OR\n';
-  empty += '\t\t\t\tclr.b\t@OR\n'; // 1.23 skips this for -16 (wide), which funklang does not emit
+  if (!st.wide) empty += '\t\t\t\tclr.b\t@OR\n'; // 16 bit keeps the decoder's full value (1.20+)
   empty = empty + '.NoAdpcmIS_' + st.localLabel + '\n';
   empty = empty.replaceAll('@OR', outReg);
   empty = empty.replaceAll('@BS', basesample);
@@ -1319,8 +1389,10 @@ export function loopGenerator(
   let empty = '';
   empty += fd <= 127 ? '\t\t\t\tmoveq\t#@FD,d7\n' : '\t\t\t\tmove.l\t#@FD,d7\n';
   empty += '\t\t\t\tmove.l\tAK_SmpAddr+@IN(a5),a0\n';
-  empty = start >= 32768 ? empty + '\t\t\t\tadd.l\t#@ST,a0\n' : empty + '\t\t\t\tlea\t\t@ST(a0),a0\n';
-  if (num <= 32768) {
+  const stBytes = st.wide ? start * 2 : start;
+  const rlBytes = st.wide ? num * 2 : num;
+  empty = stBytes >= 32768 ? empty + '\t\t\t\tadd.l\t#@ST,a0\n' : empty + '\t\t\t\tlea\t\t@ST(a0),a0\n';
+  if (rlBytes <= 32768) {
     empty += '\t\t\t\tlea\t\t-@RL(a0),a1\n';
   } else {
     empty += '\t\t\t\tmove.l\ta0,a1\n';
@@ -1334,16 +1406,21 @@ export function loopGenerator(
   empty += '\t\t\t\tasr.l\t#8,d2\n';
   empty += '\t\t\t\tmove.l\td5,d3\n';
   empty += '\t\t\t\tasr.l\t#8,d3\n';
-  empty += '\t\t\t\tmove.b\t(a0),d0\n';
-  empty += '\t\t\t\tmove.b\t(a1)+,d1\n';
-  empty += '\t\t\t\text.w\td0\n';
-  empty += '\t\t\t\text.w\td1\n';
+  if (st.wide) {
+    empty += '\t\t\t\tmove.w\t(a0),d0\n';
+    empty += '\t\t\t\tmove.w\t(a1)+,d1\n';
+  } else {
+    empty += '\t\t\t\tmove.b\t(a0),d0\n';
+    empty += '\t\t\t\tmove.b\t(a1)+,d1\n';
+    empty += '\t\t\t\text.w\td0\n';
+    empty += '\t\t\t\text.w\td1\n';
+  }
   empty += '\t\t\t\tmuls\td3,d0\n';
   empty += '\t\t\t\tmuls\td2,d1\n';
   empty += '\t\t\t\tadd.l\td1,d0\n';
   empty += '\t\t\t\tadd.l\td0,d0\n';
   empty += '\t\t\t\tswap\td0\n';
-  empty += '\t\t\t\tmove.b\td0,(a0)+\n';
+  empty += st.wide ? '\t\t\t\tmove.w\td0,(a0)+\n' : '\t\t\t\tmove.b\td0,(a0)+\n';
   empty += '\t\t\t\tadd.l\td6,d4\n';
   empty += '\t\t\t\tsub.l\td6,d5\n';
   empty += '\n';
@@ -1357,8 +1434,8 @@ export function loopGenerator(
   empty = empty + '\t\t\t\tbne.s\t.LoopGen_' + instrument + '\n';
   empty = empty.replaceAll('@IN', instanceOffset);
   empty = empty.replaceAll('@FD', String(fd));
-  empty = empty.replaceAll('@ST', String(start));
-  empty = empty.replaceAll('@RL', String(num));
+  empty = empty.replaceAll('@ST', String(stBytes));
+  empty = empty.replaceAll('@RL', String(rlBytes));
   return empty.replaceAll('@DT', String(step));
 }
 
@@ -1422,15 +1499,20 @@ export function sampleMixer(st: AkGenState, output: string, inputs: string[]): s
     e += '\t\t\t\tcmp.l\t' + v(n5 + 4) + ',d6\n';
     e += '\t\t\t\tbge.s\t.MixVoice' + j + '_' + st.localLabel + '\n';
     e += '\t\t\t\tmove.l\t' + v(n5) + ',a4\n';
-    e += '\t\t\t\tmove.b\t(a4,d6.l),d4\n';
-    e += '\t\t\t\text.w\td4\n';
+    if (st.wide) {
+      e += '\t\t\t\tadd.l\td6,a4\n';
+      e += '\t\t\t\tmove.w\t(a4,d6.l),d4\n';
+    } else {
+      e += '\t\t\t\tmove.b\t(a4,d6.l),d4\n';
+      e += '\t\t\t\text.w\td4\n';
+    }
     e += '\t\t\t\tmuls\t' + v(n5 + 16) + ',d4\n';
     e += '\t\t\t\tadd.l\td4,d5\n';
     e += '\t\t\t\tmove.l\t' + v(n5 + 12) + ',d6\n';
     e += '\t\t\t\tadd.l\td6,' + v(n5 + 8) + '\n';
     e += '.MixVoice' + j + '_' + st.localLabel + '\n';
   }
-  e += '\t\t\t\tasl.l\t#2,d5\n';
+  e += st.wide ? '\t\t\t\tasr.l\t#6,d5\n' : '\t\t\t\tasl.l\t#2,d5\n';
   e += '\t\t\t\tcmp.l\t#32767,d5\n';
   e += '\t\t\t\tble.s\t.MixNoMax_' + st.localLabel + '\n';
   e += '\t\t\t\tmove.w\t#32767,d5\n';

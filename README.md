@@ -52,6 +52,11 @@ It's the same blob the original tool's **Export ASM** route produces (the author
 `Aklang2Asm`), assembled with vasm. Full details, including the progress modes, are
 in **[docs/bin-format.md](docs/bin-format.md)**.
 
+EXPORT also offers AmigaKlang V1.5's two other asm sources, as text: `exemusic16.asm`
+(`Aklang2Asm -unz`: 16-bit samples, one routine per instrument, for Platon42's UNZ player)
+and `arcmusic.asm` (`Aklang2Asm -arm`: ARM code for the Acorn Archimedes), both identical
+to `Aklang2Asm` 1.23's.
+
 ## Limitations
 
 - **Samples are imported in the browser** (SAMPLES in the top menu: any audio the
@@ -105,7 +110,10 @@ attribution and third-party terms (incl. the bundled vasm/Emscripten) are in
 - **4Klang** — **Gopher** / Alcatraz — the "big brother" modular-synth lineage
   AmigaKlang follows.
 - **Aklang2Asm** — **Dan / Lemon** — the patch→m68k-asm generator that
-  `src/asm/akgen/` reproduces byte-for-byte.
+  `src/asm/akgen/` reproduces byte-for-byte, including its 16-bit `-unz` output (for
+  **Platon42**'s UNZ player) and its `-arm` output.
+- **ArchieKlang** — **kieran / Bitshifters** — the Acorn Archimedes ARM code generator
+  (akp2arc.py, https://github.com/kieranhj/archieklang) behind Aklang2Asm's `-arm`.
 - **Shrinkler** — **Blueberry** — the executable cruncher used by the original tool.
 - **LSP & STrinkler (Atari playback)** — **Leonard / Oxygene**.
 - Thanks credited by the original tool: Hellfire, Bartman, Antiriad, Leonard, and the

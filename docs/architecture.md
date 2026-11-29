@@ -32,6 +32,11 @@ checked against.
   (the `Main` scaffolding — prologue, per-instrument loop, epilogue, vars),
   `ops.ts` (one ported emitter per op + the dispatch table), `index.ts` (drives it
   from the dan-script). Guarded by `tests/asm/akgen/` frozen-byte fixtures.
+  `emitAkGenerateUnz(patch)` is 1.23's `-unz` (exemusic16.asm): the same framework with the
+  `wide` / `unz` flags of `Program.cs`, plus `unz.ts` (header, the a5/a6 → player-data
+  mapping `UnzMap`, the `IF 0` variables, `AK_SampleGenerators`). `arm.ts`'s
+  `emitArmGenerate(patch)` is 1.23's `-arm` (arcmusic.asm, `ArmGenerator.cs`, its own
+  script parser). Both text-only, frozen in `tests/asm/akgen/fixtures/{unz,arm}/`.
 - **`vasm/`** — vasm 2.0e (`vasmm68k_mot`) compiled to WebAssembly
   (`vasm-m68k.{mjs,wasm}`) plus `vasm.ts`’s `assembleM68k(src, {format})` wrapper.
   An in-browser m68k assembler. Rebuild steps in `vasm/README.md`.
@@ -83,7 +88,9 @@ rendering, touch tuner, autosave, file dialogs, `format.ts`, etc.
 ## `groundtruth/` — dev-only build harness & oracle (never imported by `src/`)
 `isolation.test.ts` enforces that boundary.
 - **`harness/`** — `asm-bin.ts` (the live oracle: patch → asm via the *real*
-  `Aklang2Asm` 1.23 under `mono` → vasm; used to freeze byte-exact fixtures).
+  `Aklang2Asm` 1.23 under `mono` → vasm; `aklang2asmText` for `-unz` / `-arm`; used to
+  freeze the fixtures and by `tests/asm/akgen/check-real.ts`, which sweeps every patch, and
+  with `--fuzz N` random ones, through all three targets).
 - **`tools/refrender-v15/`** (outside `groundtruth/`, dev-only) — the audio oracle: a .NET 8
   harness that drives the real AmigaKlang V1.5 `AmigaKlang.Core.dll` (render / wide / script /
   save); build with `npm run oracle:build`.

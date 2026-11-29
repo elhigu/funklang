@@ -5,7 +5,7 @@
 // Needs `mono` on PATH (Aklang2Asm is a .NET assembly). vasm runs as WASM (no host
 // tool). Run e.g.:
 //   nix-shell -p mono --run 'npx tsx groundtruth/harness/asm-bin.ts <patch.akp>'
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -41,6 +41,28 @@ export async function asmBinFromPatch(patch: Patch): Promise<AsmBinResult> {
   const r = await assembleM68k(asm, { format: 'bin' });
   if (!r.ok) return { ok: false, asm, error: r.error ?? 'vasm failed' };
   return { ok: true, asm, bytes: r.bytes! };
+}
+
+export interface AsmTextResult {
+  ok: boolean;
+  /** The generated assembly text. */
+  asm?: string;
+  error?: string;
+}
+
+/** Patch → Dan-script → Aklang2Asm 1.23 with `-unz` (exemusic16.asm) or `-arm` (arcmusic.asm),
+ *  run as V1.5's batch files do: in the script's folder, with the relative `script.txt` (the
+ *  ARM header prints that argument). Text only — neither output assembles standalone. */
+export function aklang2asmText(patch: Patch, flag: '-unz' | '-arm'): AsmTextResult {
+  const dir = mkdtempSync(join(tmpdir(), 'akasm-'));
+  writeFileSync(join(dir, 'script.txt'), emitDanScript(patch));
+  try {
+    execFileSync('mono', [AKLANG2ASM, 'script.txt', 'out.asm', flag], { stdio: 'pipe', cwd: dir, input: '' });
+  } catch (e) {
+    return { ok: false, error: `Aklang2Asm ${flag} failed: ${(e as Error).message?.slice(0, 200)}` };
+  }
+  if (!existsSync(join(dir, 'out.asm'))) return { ok: false, error: `Aklang2Asm ${flag} wrote no output` };
+  return { ok: true, asm: readFileSync(join(dir, 'out.asm'), 'utf8') };
 }
 
 // CLI

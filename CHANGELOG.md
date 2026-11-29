@@ -61,6 +61,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   *Export Amiga Exe* to hear the Amiga render the same sounds.
 - Like V1.5, **EXPORT refuses the `.asm` / `.bin`** while a bytebeat formula
   doesn't parse or a mixer names a later instrument, and lists the errors.
+- **EXPORT offers `exemusic16.asm` and `arcmusic.asm`**, AmigaKlang V1.5's
+  "Export ASM Source (16 bit)" and "(Archimedes)": Aklang2Asm 1.23's `-unz`
+  (16-bit samples, one routine per instrument, for Platon42's UNZ player) and
+  `-arm` (ARM code for the Acorn Archimedes, by kieran/Bitshifters' ArchieKlang
+  generator) output, identical to Aklang2Asm's, as text. Refused like the `.asm`
+  while an instrument has an error, and where Aklang2Asm refuses the patch for
+  that target (the button's tooltip says why).
 
 ### Changed
 - **funklang now mirrors AmigaKlang V1.5** (October 2026) and its generator

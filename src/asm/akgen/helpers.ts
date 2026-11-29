@@ -63,3 +63,9 @@ const CHORD_TABLE: number[] = [
 export function getChordValue(index: number): string {
   return '#' + CHORD_TABLE[index]!;
 }
+
+/** C#'s int.ToString("x8") — lowercase, 8-wide, zero-padded. */
+export function toHex8(n: number): string {
+  // C# formats a 32-bit int; emulate via >>>0 for the values we see (lengths).
+  return (n >>> 0).toString(16).padStart(8, '0');
+}

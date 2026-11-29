@@ -10,6 +10,7 @@ vi.mock('../../src/asm/assemble-bin', () => ({
 
 import { emptyPatch, emptySlot } from '../../src/patch/types';
 import { mountCodeExportModal } from '../../src/ui/code-export-modal';
+import { emitAkGenerateUnz, emitArmGenerate } from '../../src/asm/akgen';
 
 describe('code export modal', () => {
   let root: HTMLElement;
@@ -91,6 +92,79 @@ describe('code export modal · external sample data (Isamp.raw)', () => {
     } finally {
       URL.createObjectURL = origCreate;
     }
+  });
+});
+
+describe('code export modal · V1.5 16-bit (UNZ) and Archimedes asm', () => {
+  let root: HTMLElement;
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    root = document.createElement('div');
+    document.body.appendChild(root);
+  });
+
+  const saw = (): ReturnType<typeof emptyPatch> => {
+    const p = emptyPatch();
+    p.instruments[0]!.name = 'saw'; p.instruments[0]!.sampleLength = 1000;
+    p.instruments[0]!.slots = [{ ...emptySlot(), fn: 2, outVar: 1, freqVal: 500, gainVal: 64 }];
+    return p;
+  };
+
+  /** Click `sel`; resolve the downloaded file's name and text. */
+  async function downloadOf(sel: string): Promise<{ name: string; text: string }> {
+    const blobs: Blob[] = [];
+    const names: string[] = [];
+    const origCreate = URL.createObjectURL;
+    const origClick = HTMLAnchorElement.prototype.click;
+    URL.createObjectURL = ((b: Blob) => { blobs.push(b); return 'blob:x'; }) as typeof URL.createObjectURL;
+    URL.revokeObjectURL = (() => {}) as typeof URL.revokeObjectURL;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) { names.push(this.download); };
+    try {
+      (root.querySelector(sel) as HTMLButtonElement).click();
+    } finally {
+      URL.createObjectURL = origCreate;
+      HTMLAnchorElement.prototype.click = origClick;
+    }
+    expect(blobs.length).toBe(1);
+    const text = await new Promise<string>((res) => {
+      const fr = new FileReader();
+      fr.onload = () => res(fr.result as string);
+      fr.readAsText(blobs[0]!);
+    });
+    return { name: names[0]!, text };
+  }
+
+  it('downloads exemusic16.asm (aklang2asm -unz) and arcmusic.asm (aklang2asm -arm)', async () => {
+    const p = saw();
+    mountCodeExportModal(root).open(p);
+    const u = root.querySelector('#dl-asm16') as HTMLButtonElement;
+    const a = root.querySelector('#dl-asm-arm') as HTMLButtonElement;
+    expect(u.textContent).toContain('exemusic16.asm');
+    expect(a.textContent).toContain('arcmusic.asm');
+    expect(u.disabled).toBe(false);
+    expect(a.disabled).toBe(false);
+    expect(await downloadOf('#dl-asm16')).toEqual({ name: 'exemusic16.asm', text: emitAkGenerateUnz(p) });
+    expect(await downloadOf('#dl-asm-arm')).toEqual({ name: 'arcmusic.asm', text: emitArmGenerate(p) });
+  });
+
+  it('refuses both while an instrument has an error (V1.5 CanExport)', () => {
+    const p = saw();
+    p.instruments[1]!.name = 'bad'; p.instruments[1]!.sampleLength = 1000;
+    p.instruments[1]!.slots = [{ ...emptySlot(), fn: 26, outVar: 1, gainVal: 128, formula: 't*' }];
+    mountCodeExportModal(root).open(p);
+    expect((root.querySelector('#dl-asm16') as HTMLButtonElement).disabled).toBe(true);
+    expect((root.querySelector('#dl-asm-arm') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('refuses only the target aklang2asm refuses, with its reason (vol without an input: -arm only)', () => {
+    const p = saw();
+    p.instruments[0]!.slots.push({ ...emptySlot(), fn: 1, outVar: 2, val1: 0, gain: 4, gainVal: 0 });
+    mountCodeExportModal(root).open(p);
+    const a = root.querySelector('#dl-asm-arm') as HTMLButtonElement;
+    expect(a.disabled).toBe(true);
+    expect(a.title).toContain('-arm: vol');
+    expect((root.querySelector('#dl-asm16') as HTMLButtonElement).disabled).toBe(false);
+    expect((root.querySelector('#dl-asm') as HTMLButtonElement).disabled).toBe(false);
   });
 });
 
