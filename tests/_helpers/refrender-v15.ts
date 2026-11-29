@@ -12,7 +12,7 @@ export const hasRefrenderV15 = (): boolean => existsSync(DLL) && dotnetBin() !==
 
 const cache = new Map<string, Buffer>();
 
-function run(mode: 'render' | 'wide' | 'script' | 'save' | 'isamp', akpPath: string): Buffer {
+function run(mode: 'render' | 'wide' | 'script' | 'save' | 'isamp' | 'wavout', akpPath: string): Buffer {
   const key = `${mode}\0${akpPath}`;
   const hit = cache.get(key);
   if (hit) return hit;
@@ -65,6 +65,44 @@ export function refSaveV15(akpPath: string): Uint8Array {
 export function refIsampV15(akpPath: string): Uint8Array {
   return new Uint8Array(run('isamp', akpPath));
 }
+
+/** V1.5 `Wav.WriteInstrument` for each of the 31 instruments (the .wav "Save actual sample" writes). */
+export function refWavOutV15(akpPath: string): Uint8Array[] {
+  const buf = run('wavout', akpPath);
+  const res: Uint8Array[] = [];
+  let o = 0;
+  for (let i = 0; i < 31; i++) {
+    const len = buf.readInt32LE(o); o += 4;
+    res.push(new Uint8Array(buf.subarray(o, o + len)).slice()); o += len;
+  }
+  return res;
+}
+
+/** What a V1.5 module writer returns: the bytes, or its PatchFormatException message. */
+export type RefModule = { ok: true; bytes: Uint8Array } | { ok: false; error: string };
+
+function runModule(mode: 'mod' | 'xm', akpPath: string, srcPath?: string): RefModule {
+  const args = [DLL, mode, akpPath, ...(srcPath ? [srcPath] : [])];
+  try {
+    const out = execFileSync(dotnetBin()!, args, {
+      maxBuffer: 256 * 1024 * 1024,
+      env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return { ok: true, bytes: new Uint8Array(out) };
+  } catch (e) {
+    const err = e as { status?: number; stdout?: Buffer };
+    const text = err.stdout?.toString('utf8') ?? '';
+    if (err.status === 3 && text.startsWith('ERROR ')) return { ok: false, error: text.slice(6) };
+    throw e;
+  }
+}
+
+/** V1.5 `ModFile.WithSamples(src, patch, renderer)` — "Export samples to amiga mod" (new when no src). */
+export const refModV15 = (akpPath: string, srcPath?: string): RefModule => runModule('mod', akpPath, srcPath);
+
+/** V1.5 `XmFile.WithSamples(src, patch, RenderWide, …)` — "Export samples to XM" (new when no src). */
+export const refXmV15 = (akpPath: string, srcPath?: string): RefModule => runModule('xm', akpPath, srcPath);
 
 /** V1.5 `Wav.Read(file).Data`: what V1.5's *Import sample* stores for a WAV file. */
 export function refWavV15(wavPath: string): Int8Array {
