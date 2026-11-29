@@ -176,6 +176,12 @@ describe('SAMPLES popup — slot list', () => {
     delete (HTMLTableRowElement.prototype as { getBoundingClientRect?: unknown }).getBoundingClientRect;
   });
 
+  it('ADPCM is toggled only in the list (no second ADPCM box in the editor)', () => {
+    const { root } = setup();
+    expect(root.querySelector('#smp-adpcm')).toBeNull();
+    expect(root.querySelectorAll('.smp-row-adpcm').length).toBe(12);
+  });
+
   it('no intro paragraph and no Save button: the panel copy is terse (the help modal explains)', () => {
     const { root, $ } = setup();
     expect(root.textContent).not.toContain('Pick a slot, then load');
@@ -240,12 +246,12 @@ describe('SAMPLES popup — loading writes the slot', () => {
     setKnob('#smp-end', 9000);
     expect(knob('#smp-end')).toBe(9000);
     expect(over()).toBe(true); // 39000
-    toggle('#smp-adpcm'); // stored 4500 → 34500, still over
+    toggle('tr.smp-selected .smp-row-adpcm'); // stored 4500 → 34500, still over
     expect(over()).toBe(true);
     setKnob('#smp-end', 4000); // ADPCM 2000 → 32000: fits
     expect(over()).toBe(false);
     expect($('#smp-budget').classList.contains('smp-over')).toBe(false);
-    toggle('#smp-adpcm'); // off: the slot keeps its 4000 samples (no shrink) and the block is too big again
+    toggle('tr.smp-selected .smp-row-adpcm'); // off: the slot keeps its 4000 samples (no shrink) and the block is too big again
     expect(slotData(0).length).toBe(4000);
     expect(over()).toBe(true);
   });
@@ -348,7 +354,7 @@ describe('SAMPLES popup — preview', () => {
     setKnob('#smp-rate', 8287);
     $<HTMLButtonElement>('#smp-play').click();
     expect(played().s).toEqual(x256(conv('left', 8287).subarray(0, 1000)));
-    toggle('#smp-adpcm');
+    toggle('tr.smp-selected .smp-row-adpcm');
     $<HTMLButtonElement>('#smp-play').click();
     expect(played().s).toEqual(x256(adpcmRoundTrip(conv('left', 8287).slice(0, 1000))));
   });

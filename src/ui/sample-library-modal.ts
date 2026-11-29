@@ -112,7 +112,6 @@ function bodyHtml(): string {
         <div class="smp-controls">
           <button id="smp-play" type="button" class="smp-play" title="Play the slot as the Amiga will, at the note beside it (Space)">▶ play</button>
           <label class="smp-group" title="The note the preview plays at">note <span id="smp-note-host"></span></label>
-          <label class="smp-group" title="Store this slot 4-bit ADPCM: half the bytes, a little noisier"><input id="smp-adpcm" type="checkbox"> ADPCM</label>
         </div>
       </section>
     </div>`;
@@ -145,7 +144,6 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
   const endHost = q<HTMLElement>('smp-end');
   const lenEl = q<HTMLElement>('smp-len');
   const maxEl = q<HTMLElement>('smp-max');
-  const adpcmEl = q<HTMLInputElement>('smp-adpcm');
   const nameEl = q<HTMLInputElement>('smp-name');
   const playEl = q<HTMLButtonElement>('smp-play');
   const trimEl = q<HTMLButtonElement>('smp-trim');
@@ -369,9 +367,7 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
     endKnob.setValue(edit?.trim.end ?? 0);
     enable(startHost, has, '');
     enable(endHost, has, '');
-    // ADPCM, name, play
-    adpcmEl.disabled = !has;
-    adpcmEl.checked = has ? imp(slot!).adpcm : false;
+    // name, play
     nameEl.disabled = !has;
     if (document.activeElement !== nameEl) nameEl.value = has ? imp(slot!).name : '';
     playEl.disabled = !has;
@@ -512,8 +508,6 @@ export function mountSampleLibraryModal(root: HTMLElement, deps: SampleLibraryDe
       write(withChannel(edit, t.value as ChannelMode, maxLen(slot)), 'channel');
       seal();
       showEditor();
-    } else if (t === adpcmEl) {
-      setAdpcm(slot, adpcmEl.checked);
     } else if (t === nameEl) {
       seal();
       nameEl.value = imp(slot).name; // the model's (unique) name
