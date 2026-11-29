@@ -98,3 +98,33 @@ export function dotnetBin(): string | undefined {
   } catch { /* no nix store */ }
   return undefined;
 }
+
+/** A host C compiler for the C export's native check: $CC, else gcc / cc / clang on PATH, else the
+ *  newest nix-store gcc-wrapper. Undefined when there is none (the check then skips). */
+export function ccBin(): string | undefined {
+  const onPath = (name: string): string | undefined => {
+    if (name.includes('/')) return existsSync(name) ? name : undefined;
+    for (const dir of (process.env.PATH ?? '').split(':')) {
+      if (dir && existsSync(join(dir, name))) return join(dir, name);
+    }
+    return undefined;
+  };
+  const fromEnv = env('CC');
+  if (fromEnv) return onPath(fromEnv); // CC=/nonexistent: no compiler (the sweep skips)
+  for (const name of ['gcc', 'cc', 'clang']) {
+    const hit = onPath(name);
+    if (hit) return hit;
+  }
+  try {
+    const ver = (n: string): number[] => (n.match(/gcc-wrapper-([\d.]+)$/)?.[1] ?? '0').split('.').map(Number);
+    const newer = (a: number[], b: number[]): number => {
+      for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) - (b[i] ?? 0);
+      return 0;
+    };
+    const hits = readdirSync('/nix/store').filter((n) => /-gcc-wrapper-[\d.]+$/.test(n))
+      .filter((n) => existsSync(join('/nix/store', n, 'bin', 'gcc'))).sort((a, b) => newer(ver(a), ver(b)));
+    const last = hits[hits.length - 1];
+    if (last) return join('/nix/store', last, 'bin', 'gcc');
+  } catch { /* no nix store */ }
+  return undefined;
+}
