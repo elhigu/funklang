@@ -64,6 +64,26 @@ describe('bytebeat formula editor', () => {
   });
 });
 
+describe('bytebeat formula editor · mouse wheel', () => {
+  const wheel = (dy: number): boolean =>
+    examples().dispatchEvent(new WheelEvent('wheel', { deltaY: dy, bubbles: true, cancelable: true }));
+
+  it('the wheel over the examples steps to the next / previous example and applies it', () => {
+    const { p } = one(bb('t*(t>>5|t>>8)')); // example 1
+    expect(wheel(100)).toBe(false); // consumed: the page doesn't scroll
+    expect(p.instruments[0]!.slots[0]!.formula).toBe('t*(42&t>>10)'); // example 2
+  });
+
+  it('from a custom formula the wheel goes to example 1; it never lands on the "examples…" prompt', () => {
+    const { p } = one(bb('t>>2'));
+    wheel(100);
+    expect(p.instruments[0]!.slots[0]!.formula).toBe('t*(t>>5|t>>8)');
+    const { p: q } = one(bb('t*(t>>5|t>>8)'));
+    wheel(-100); // up from example 1: nothing above but the prompt
+    expect(q.instruments[0]!.slots[0]!.formula).toBe('t*(t>>5|t>>8)');
+  });
+});
+
 describe('Sample Mixer row (read-only pattern)', () => {
   it('shows the pattern number, its length and the instruments it plays; no editable control', () => {
     const p = emptyPatch();

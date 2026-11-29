@@ -12,6 +12,7 @@ import type { Slot } from '../patch/types';
 import { BYTEBEAT_EXAMPLES, BYTEBEAT_MAX_LENGTH, bytebeatError, compactFormula } from '../dsp/bytebeat';
 import { mixerPattern, patternLength } from '../dsp/sequencer';
 import { slotError } from '../patch/validation';
+import { attachWheelStep } from './wheel';
 
 const hex2 = (n: number): string => n.toString(16).toUpperCase().padStart(2, '0');
 
@@ -56,6 +57,7 @@ export function renderBytebeatEditor(model: PatchModel, instrIdx: number, slotId
   const prompt = document.createElement('option');
   prompt.value = '';
   prompt.textContent = 'examples…';
+  prompt.disabled = true; // a label, never a choice: the wheel skips it
   examples.appendChild(prompt);
   BYTEBEAT_EXAMPLES.forEach((f, k) => {
     const o = document.createElement('option');
@@ -99,6 +101,7 @@ export function renderBytebeatEditor(model: PatchModel, instrIdx: number, slotId
   });
   stop(input);
   stop(examples);
+  attachWheelStep(examples); // the wheel steps through the examples, like every select
 
   const line = document.createElement('div');
   line.className = 'bytebeat-line';

@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Note playback rates are exactly AmigaKlang V1.5's (`Paula.Rate` truncates):
   20 of the 36 notes were 1 Hz high.
+- The mouse wheel steps through the bytebeat **examples** list like every other
+  select (it skips the "examples…" label).
 
 ## [1.5.0] — 2026-11-29
 
