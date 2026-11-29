@@ -69,6 +69,7 @@ export function helpOverlayHtml(): string {
               <tr><td>clone transpose</td><td>Playback speed of the cloned sample: −32768 = one octave down, 0 = original, 32767 = one octave up. Wire it to v1–v4 for pitch bends or vibrato</td></tr>
               <tr><td>loop_gen</td><td>Always pinned to the last slot; only one per instrument. The loop runs from its offset to the end; the offset can be anywhere (even, from 0) and starts at half the sample when the op is added. The end of the loop is crossfaded with the part before the offset (0 = no crossfade)</td></tr>
               <tr><td>mul const</td><td>Integer knob and the float sidecar share one value (val / 32767 ≈ −1..1)</td></tr>
+              <tr><td>imported (sample)</td><td>Plays one of the patch's 12 import slots (AmigaKlang V1.5; an empty slot reads <em>(empty)</em>). An import flagged ADPCM in V1.5 plays its 8-bit original here until ADPCM is supported</td></tr>
               <tr><td>samplemixer · bytebeat (greyed)</td><td>AmigaKlang V1.5's Sample Mixer and Bytebeat ops. Patches that use them load and save with their patterns and formulas intact, but those slots are silent here until the ops are ported</td></tr>
               <tr><td>⋯ menu (header)</td><td>IMPORT / EXPORT <code>.aki</code> + REMOVE for the active instrument</td></tr>
             </tbody></table>
