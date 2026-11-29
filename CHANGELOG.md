@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mixer slot shows its pattern read-only, turns red when its pattern names an
   instrument that isn't rendered before it, and its pattern follows instruments
   you reorder. An import flagged ADPCM plays its 8-bit original for now.
+- Like V1.5, **EXPORT refuses the `.asm` / `.bin`** while a bytebeat formula
+  doesn't parse or a mixer names a later instrument, and lists the errors.
 
 ### Changed
 - **funklang now mirrors AmigaKlang V1.5** (October 2026) and its generator

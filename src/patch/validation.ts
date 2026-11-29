@@ -41,6 +41,22 @@ export function slotError(patch: Patch, instrIdx: number, slot: Slot): string | 
   return null;
 }
 
+/**
+ * Every V1.5 slot error (`slotError`) in the patch as "Instrument NN, slot k: …".
+ * Like V1.5 `CanExport` / `PatchHasErrors`, the editor refuses the asm / bin export
+ * while there is one.
+ */
+export function patchSlotErrors(patch: Patch): string[] {
+  const out: string[] = [];
+  patch.instruments.forEach((ins, i) => {
+    ins.slots.forEach((slot, k) => {
+      const msg = slotError(patch, i, slot);
+      if (msg !== null) out.push(`Instrument ${String(i + 1).padStart(2, '0')}, slot ${k + 1}: ${msg}`);
+    });
+  });
+  return out;
+}
+
 export function isInstrumentValid(patch: Patch, instrIdx: number): boolean {
   const ins = patch.instruments[instrIdx];
   if (!ins) return true;
