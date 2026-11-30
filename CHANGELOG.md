@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Keyboard playback like AmigaKlang's:** Z…M and Q…P play the instrument at a
+  note (the lower row from C of the new top-bar **OCT** 1–3, the upper row one
+  octave higher; "," is C-3 at OCT 2). A loop-generator instrument loops while
+  the key is held. The played note becomes NOTE, so Space replays it.
+- **AmigaKlang's 15 example songs** ship with funklang: EXPORT → .mod row →
+  **example song** + ⬇ into song writes the patch's samples into the chosen song
+  (the loaded example patch's own song is preselected), as V1.5's *Export samples
+  to amiga mod* does with a song.
+
+### Fixed
+- Note playback rates are exactly AmigaKlang V1.5's (`Paula.Rate` truncates):
+  20 of the 36 notes were 1 Hz high.
+- The mouse wheel steps through the bytebeat **examples** list like every other
+  select (it skips the "examples…" label).
+
 ## [1.5.0] — 2026-11-29
 
 funklang now mirrors **AmigaKlang V1.5 / Aklang2Asm 1.23**: bit-exact audio, byte-exact `.asm` / `.bin`, V1.5's files, ops, sample library and exports (the version follows AmigaKlang's).

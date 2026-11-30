@@ -86,6 +86,49 @@ describe('code export modal · V1.5 CanExport', () => {
   });
 });
 
+describe('code export modal · example songs', () => {
+  beforeEach(() => { document.body.innerHTML = ''; });
+
+  it('writes the patch into the chosen example song (preselected for the loaded example patch) and downloads it under the song name', async () => {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const p = emptyPatch();
+    p.instruments[0]!.name = 'saw'; p.instruments[0]!.sampleLength = 600;
+    p.instruments[0]!.slots = [{ ...emptySlot(), fn: 2, outVar: 1, freqVal: 800, gainVal: 64 }];
+    const song = new Uint8Array(1084 + 1024);
+    song[950] = 1; song.set([0x4d, 0x2e, 0x4b, 0x2e], 1080);
+    const index = [
+      { song: 'a.mod', patch: 'A.akp' },
+      { song: 'Virgill-colombia.mod', patch: 'Virgill - colombia.akp' },
+    ];
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (url.endsWith('index.json')) return new Response(JSON.stringify(index));
+      if (url.endsWith('Virgill-colombia.mod')) return new Response(song);
+      return new Response('', { status: 404 });
+    }) as unknown as typeof fetch;
+    const names: string[] = [];
+    const blobs: Blob[] = [];
+    const origCreate = URL.createObjectURL;
+    URL.createObjectURL = ((b: Blob) => { blobs.push(b); return 'blob:x'; }) as typeof URL.createObjectURL;
+    URL.revokeObjectURL = (() => {}) as typeof URL.revokeObjectURL;
+    const origClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) { names.push(this.download); };
+    try {
+      mountCodeExportModal(root, { fetchImpl }).open(p, 0, 'Virgill - colombia.akp');
+      const sel = root.querySelector('#ex-song') as HTMLSelectElement;
+      await vi.waitFor(() => expect(sel.options.length).toBe(3)); // the label + 2 songs
+      expect(sel.value).toBe('Virgill-colombia.mod'); // the loaded patch's own song
+      (root.querySelector('#dl-ex-song') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(names).toEqual(['Virgill-colombia.mod']));
+      expect(blobs[0]!.size).toBe(1084 + 1024 + 600);
+      expect(root.querySelector('#export-status')!.textContent).toBe('updated Virgill-colombia.mod — 1 samples, 8 bit');
+    } finally {
+      URL.createObjectURL = origCreate;
+      HTMLAnchorElement.prototype.click = origClick;
+    }
+  });
+});
+
 describe('code export modal · the sample block budget', () => {
   beforeEach(() => { document.body.innerHTML = ''; });
 

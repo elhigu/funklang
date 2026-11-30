@@ -15,6 +15,20 @@ import { emitXm, xmWithSamples } from '../codegen/xm';
 import { emitTestMod } from '../codegen/test-mod';
 import { renderPatchWide } from '../dsp/engine';
 import { isExportedInstrument } from '../patch/queries';
+import { attachWheelStep } from './wheel';
+
+/** AmigaKlang V1.5's example songs, bundled in public/examples/songs (index.json pairs each with its patch). */
+const SONGS_DIR = 'examples/songs/';
+interface ExampleSong { song: string; patch: string }
+/** Path-encode a file name (as the example loader: `#` / `?` too; `&` stays literal). */
+const pathPart = (name: string): string => encodeURI(name).replace(/#/g, '%23').replace(/\?/g, '%3F');
+
+export interface SampleExportOptions {
+  /** The loaded patch's file name: its own example song is preselected. */
+  patchFileName?: string | undefined;
+  /** Injectable fetch (tests); defaults to the global. */
+  fetchImpl?: typeof fetch | undefined;
+}
 
 const BIN = 'application/octet-stream';
 const usedCount = (patch: Patch): number => patch.instruments.filter(isExportedInstrument).length;
@@ -37,6 +51,8 @@ export function sampleExportsHtml(patch: Patch, activeIdx: number): string {
             <span>ProTracker .mod: 8 bit. An existing module keeps its song; its samples are replaced</span>
             <span class="code-export-actions">
               <label class="code-export-upload" title="Pick a .mod: its sample data is overwritten, its song stays">.mod into existing…<input id="up-mod" type="file" accept=".mod,audio/x-mod,application/octet-stream"></label>
+              <select id="ex-song" class="param-enum-select" title="AmigaKlang's example songs (one per example patch)"><option value="" disabled selected>example song…</option></select>
+              <button id="dl-ex-song" disabled title="Write this patch's samples into the chosen example song and download it">⬇ into song</button>
             </span>
           </div>
           <div class="code-export-row">
@@ -69,7 +85,7 @@ function readFile(f: File): Promise<ArrayBuffer> {
 const range = (xs: number[]): string => (xs.length === 1 ? `${xs[0]! + 1}` : `${xs[0]! + 1}–${xs[xs.length - 1]! + 1}`);
 
 /** Wire the section's buttons and uploads. */
-export function wireSampleExports(overlay: HTMLElement, patch: Patch, activeIdx: number): void {
+export function wireSampleExports(overlay: HTMLElement, patch: Patch, activeIdx: number, opts: SampleExportOptions = {}): void {
   const statusEl = overlay.querySelector('#export-status') as HTMLElement;
   const status = (text: string, error = false): void => {
     statusEl.textContent = text;
@@ -123,6 +139,38 @@ export function wireSampleExports(overlay: HTMLElement, patch: Patch, activeIdx:
       input.value = '';
     });
   };
+  // Example songs: pick one (the loaded example patch's own song is preselected),
+  // then ⬇ into song writes the samples into it, like an uploaded .mod.
+  const doFetch = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const songSel = overlay.querySelector('#ex-song') as HTMLSelectElement | null;
+  const songBtn = overlay.querySelector('#dl-ex-song') as HTMLButtonElement | null;
+  if (songSel && songBtn) {
+    attachWheelStep(songSel);
+    songSel.addEventListener('change', () => { songBtn.disabled = !songSel.value; });
+    void doFetch(`${SONGS_DIR}index.json`).then((r) => (r.ok ? r.json() : [])).then((list: ExampleSong[]) => {
+      for (const e of list) {
+        const o = document.createElement('option');
+        o.value = e.song;
+        o.textContent = e.song.replace(/\.mod$/i, '');
+        songSel.appendChild(o);
+      }
+      const own = list.find((e) => e.patch === opts.patchFileName);
+      if (own) songSel.value = own.song;
+      songBtn.disabled = !songSel.value;
+    }, () => { songSel.disabled = true; });
+    songBtn.addEventListener('click', () => {
+      const name = songSel.value;
+      if (!name) return;
+      status(`loading ${name}…`);
+      void doFetch(`${SONGS_DIR}${pathPart(name)}`)
+        .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); })
+        .then((buf) => guard(() => {
+          download(name, modWithSamples(new Uint8Array(buf), patch, renderedBytes(patch)), BIN);
+          status(`updated ${name} — ${usedCount(patch)} samples, 8 bit`);
+        }), (e: unknown) => status(`could not load ${name}: ${(e as Error).message}`, true));
+    });
+  }
+
   upload('up-mod', (src) => ({ bytes: modWithSamples(src, patch, renderedBytes(patch)), message: `${usedCount(patch)} samples, 8 bit` }));
   upload('up-xm', (src) => {
     const { bytes, count } = xmWithSamples(src, patch, renderPatchWide(patch));

@@ -22,7 +22,6 @@ import { wireExampleLoader } from './example-loader';
 import { mountCodeExportModal } from './code-export-modal';
 import { mountSampleLibraryModal } from './sample-library-modal';
 import { mountAboutModal } from './about-modal';
-import { bytesToInt16 } from './waveform';
 import { makeWaveViewer } from './wave-viewer';
 import type { WaveViewer } from './wave-viewer';
 import { openFileBytes, openFileWithHandle, saveFileBytes, saveToHandle } from './file-dialog';
@@ -37,9 +36,21 @@ import { openTouchTuner } from './touch-tuner';
 import { tunableParams, paramIndex } from './param-list';
 import { NOTE_LIST, noteRateHz, DEFAULT_NOTE } from './note-table';
 import { noteOptionsHtml } from './note-select';
+import { DEFAULT_OCTAVE, type Octave } from './note-keys';
+import { attachNoteKeyboard } from './note-keyboard';
+import { bytesToInt16 } from './waveform';
 
 const DEBOUNCE_MS = 80;
 const NOTE_LS_KEY = 'funklang.previewNote';
+const OCTAVE_LS_KEY = 'funklang.keyboardOctave';
+
+function loadStoredOctave(): Octave {
+  try {
+    const v = Number(localStorage.getItem(OCTAVE_LS_KEY));
+    if (v === 1 || v === 2 || v === 3) return v;
+  } catch { /* localStorage unavailable */ }
+  return DEFAULT_OCTAVE;
+}
 
 /**
  * Two separate concepts:
@@ -90,6 +101,7 @@ export function bootApp(root: HTMLElement): void {
   let cloneGraph: CloneGraph = buildCloneGraph(model.patch);
 
   const noteOptions = noteOptionsHtml(state.previewNote);
+  let keyboardOctave: Octave = loadStoredOctave();
 
   // Build version (vite `define`; "dev" outside a build) — shown in the footer.
   const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
@@ -120,6 +132,10 @@ export function bootApp(root: HTMLElement): void {
           <label class="note-select-wrap" title="Audition note (playback rate)">
             <span class="note-select-label">NOTE</span>
             <select id="note-select" class="note-select">${noteOptions}</select>
+          </label>
+          <label class="note-select-wrap" title="Keyboard: Z…M plays this octave, Q…P (and , L . ; /) one octave higher, like AmigaKlang">
+            <span class="note-select-label">OCT</span>
+            <select id="oct-select" class="note-select">${[1, 2, 3].map((o) => `<option value="${o}"${o === keyboardOctave ? ' selected' : ''}>${o}</option>`).join('')}</select>
           </label>
           </div>
         </div>
@@ -837,7 +853,7 @@ export function bootApp(root: HTMLElement): void {
 
   // EXPORT CODE panel — in-browser m68k asm + C + exact .bin for the current patch.
   const codeExport = mountCodeExportModal(root);
-  (root.querySelector('#btn-export-code') as HTMLButtonElement)?.addEventListener('click', () => codeExport.open(model.patch, state.activeIdx));
+  (root.querySelector('#btn-export-code') as HTMLButtonElement)?.addEventListener('click', () => codeExport.open(model.patch, state.activeIdx, state.patchFileName));
 
   // SAMPLES — the sample library for the 12 import slots.
   const samples = mountSampleLibraryModal(root, {
@@ -1175,6 +1191,42 @@ export function bootApp(root: HTMLElement): void {
     playAudition();
   });
   attachWheelStep(noteSelect);
+
+  // ── Tracker keyboard (AmigaKlang V1.5 NoteOn / NoteOff) ──────────
+  // Z…M / Q…P play the instrument at the note (and set NOTE, so Space replays
+  // it). A loop-generator instrument loops while the key is held; anything else
+  // plays through once.
+  const octSelect = root.querySelector('#oct-select') as HTMLSelectElement;
+  octSelect.addEventListener('change', () => {
+    keyboardOctave = Number(octSelect.value) as Octave;
+    try { localStorage.setItem(OCTAVE_LS_KEY, String(keyboardOctave)); } catch { /* unavailable */ }
+  });
+  attachWheelStep(octSelect);
+  let noteLooping = false;
+  const playKeyNote = (note: string): void => {
+    state.previewNote = note;
+    noteSelect.value = note;
+    saveStoredNote(note);
+    const ins = model.patch.instruments[state.outputTarget.instrIdx];
+    const r = state.outputTarget.instrIdx === state.activeIdx ? lastRender : render(state.outputTarget.instrIdx);
+    noteLooping = false;
+    if (ins && r && state.outputTarget.slotIdx === null && instrumentHasPostRender(ins) && ins.loopLength > 0) {
+      const end = Math.min(r.bytes.length, ins.loopOffset + ins.loopLength);
+      player.play(bytesToInt16(r.bytes.subarray(0, end)), noteRateHz(note), { start: ins.loopOffset, end });
+      noteLooping = true;
+      return;
+    }
+    playAuditionInternal();
+  };
+  const popupOpen = (): boolean => !!root.querySelector(
+    '.size-breakdown-overlay:not(.hidden), .help-overlay:not(.hidden), .about-overlay:not(.hidden), .op-picker-overlay, .touch-tuner-overlay',
+  ) || root.querySelector('#revert-panel')?.classList.contains('hidden') === false;
+  attachNoteKeyboard(document, {
+    octave: () => keyboardOctave,
+    blocked: popupOpen,
+    onNote: playKeyNote,
+    onRelease: () => { if (noteLooping) { player.stop(); noteLooping = false; } },
+  });
 
   // ── Autosave ────────────────────────────────────────────────────
   // Snapshot the current patch to localStorage every minute so a tab

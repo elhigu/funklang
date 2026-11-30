@@ -140,7 +140,7 @@ attribution and third-party terms (incl. the bundled vasm/Emscripten) are in
 - **LSP & STrinkler (Atari playback)** — **Leonard / Oxygene**.
 - Thanks credited by the original tool: Hellfire, Bartman, Antiriad, Leonard, and the
   tips crew (Soundy, H0ffman, Bifat, Stingray, Aceman, Juice, Tecon).
-- **Example patches** (LOAD EXAMPLE) — AmigaKlang's example patches by Virgill, JosSs, Juice,
+- **Example patches and songs** (LOAD EXAMPLE; EXPORT → example song) — AmigaKlang's example patches and songs by Virgill, JosSs, Juice,
   Nah-Kolor (Magnar & Curt Cool), Tecon, Teo, Virgill & Assassin and Virgill & Maze, bundled
   in `public/examples/patches/` with permission.
 - **vasm** (m68k assembler, compiled here to WebAssembly without any modifications) — **Volker Barthelmann &

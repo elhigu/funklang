@@ -345,3 +345,20 @@ Enforced by [src/codegen/wav.ts](../src/codegen/wav.ts),
 Enforced by [src/codegen/c-export.ts](../src/codegen/c-export.ts),
 [src/codegen/c/](../src/codegen/c/) and
 [tests/codegen/c-export-native.test.ts](../tests/codegen/c-export-native.test.ts).
+
+## Keyboard playback (2026-11-29)
+
+*"we could add same kind of keyboard playback features that the aklang has. C-3 did seem to play from ,"*
+
+- As V1.5 `MainForm.noteKeys` / `NoteOn` / `NoteOff`: lower row Z S X D C V G B H N J M , L . ; / = 0…16, upper
+  row Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P = 12…28; note = (octave − 1)·12 + key, only below 36 (B-3 is the top).
+  "," at octave 2 = C-3. Physical keys (`KeyboardEvent.code`), so any layout works.
+- A loop-generator instrument (final output) loops [offset, offset + length) while the key is held and stops on
+  release; anything else plays once. Key repeat is ignored; Ctrl / Alt / Meta / Shift and text fields don't play.
+- funklang extras: the octave is the top bar's **OCT** select (remembered); the played note becomes NOTE.
+- Rates are V1.5 `Paula.Rate` exactly: `(int)(7093789.2 / period * 2)`, octave 2 / 1 = integer ÷ 2 / ÷ 4.
+
+Enforced by [tests/ui/note-keys.test.ts](../tests/ui/note-keys.test.ts),
+[tests/ui/note-keyboard.test.ts](../tests/ui/note-keyboard.test.ts),
+[tests/ui/note-table.test.ts](../tests/ui/note-table.test.ts) and
+[tests-e2e/keyboard-notes.spec.ts](../tests-e2e/keyboard-notes.spec.ts).

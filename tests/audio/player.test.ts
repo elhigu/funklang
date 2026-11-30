@@ -4,6 +4,9 @@ import { Player } from '../../src/audio/player';
 
 class FakeBufferSrc {
   buffer: any = null;
+  loop = false;
+  loopStart = 0;
+  loopEnd = 0;
   onended: (() => void) | null = null;
   connect = vi.fn(() => this);
   start = vi.fn();
@@ -41,6 +44,23 @@ describe('Player', () => {
     const first = (p as any).currentSrc;
     p.play(new Int16Array(64), 22050);
     expect(first.stop).toHaveBeenCalled();
+  });
+
+  it('loops the [start, end) region until stopped when given a loop (held note on a looped instrument)', () => {
+    const p = new Player();
+    p.play(new Int16Array(300), 16000, { start: 100, end: 300 });
+    const src = (p as any).currentSrc;
+    expect(src.loop).toBe(true);
+    expect(src.loopStart).toBeCloseTo(100 / 16000, 9);
+    expect(src.loopEnd).toBeCloseTo(300 / 16000, 9);
+    p.stop();
+    expect(src.stop).toHaveBeenCalled();
+  });
+
+  it('plays once without a loop', () => {
+    const p = new Player();
+    p.play(new Int16Array(300), 16000);
+    expect((p as any).currentSrc.loop).toBe(false);
   });
 
   it('stop() clears the playing flag', () => {

@@ -34,6 +34,7 @@ export function helpOverlayHtml(): string {
               <tr><td>Every edit</td><td>Auto-plays the selected output (always on)</td></tr>
               <tr><td><kbd>Space</kbd> / top-bar ▶</td><td>Replay the selected output on demand</td></tr>
               <tr><td>🔊 on a slot</td><td>Make that slot the playback output + audition it</td></tr>
+              <tr><td><kbd>Z</kbd>…<kbd>M</kbd>, <kbd>Q</kbd>…<kbd>P</kbd></td><td>Play the instrument at a note, like AmigaKlang's keyboard: the lower row (Z S X D C V G B H N J M , L . ; /) starts at C of the top bar's <strong>OCT</strong> (1–3), the upper row (Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P) one octave higher; <kbd>,</kbd> is C-3 at OCT 2. Notes stop at B-3. The note becomes the top bar's NOTE, so Space replays it. A loop-generator instrument loops while the key is held; anything else plays once. Not while typing in a field or with a popup open</td></tr>
             </tbody></table>
 
             <h3>Instruments (sidebar)</h3>
@@ -145,7 +146,7 @@ export function helpOverlayHtml(): string {
             <h3>EXPORT · sample files</h3>
             <table class="help-kbd"><tbody>
               <tr><td>⬇ .wav / ⬇ all .wav</td><td>The current instrument, or every instrument longer than 2 samples (one <code>.zip</code>), as AmigaKlang V1.5 writes them: 8 bit mono at 16574 Hz (C-3); a loop-generator instrument carries its loop in the <code>smpl</code> chunk</td></tr>
-              <tr><td>⬇ .mod · .mod into existing…</td><td>A new ProTracker module, or pick one of yours: its song stays and all its sample data is replaced by the 31 instruments (V1.5's <em>Export samples to amiga mod</em>; the download keeps your file's name)</td></tr>
+              <tr><td>⬇ .mod · .mod into existing… · example song</td><td>A new ProTracker module, or pick one of yours: its song stays and all its sample data is replaced by the 31 instruments (V1.5's <em>Export samples to amiga mod</em>; the download keeps your file's name). Or choose one of AmigaKlang's 15 <strong>example songs</strong> and press ⬇ into song (with an example patch loaded, its own song is preselected)</td></tr>
               <tr><td>⬇ .xm · .xm into existing…</td><td>16-bit samples from AmigaKlang V1.5's 16-bit render: a new 12-channel XM, or pick an XM (1.04): its song and instrument settings stay, the samples are replaced. C-3 of the Amiga is C-5 in the XM</td></tr>
               <tr><td>⬇ test .mod</td><td>funklang extra: the .mod with a song that plays every instrument at C-3, one after the other (speed 1, 20 ms rows) — once, a looped one then its loop twice before a C00 cut — with 0.5 s of silence between. Play it in any tracker, or give it to the original AmigaKlang's <em>Export Amiga Exe</em> to hear the Amiga render the same sounds. Instruments that don't fit in 64 patterns are listed and left out of the song</td></tr>
               <tr><td>A file that isn't a module</td><td>Refused with V1.5's message under the buttons; nothing is downloaded</td></tr>

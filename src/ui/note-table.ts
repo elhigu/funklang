@@ -32,8 +32,9 @@ const PAL_PERIOD_OCT3: ReadonlyArray<{ name: string; period: number }> = [
 
 const PAL_CLOCK = 7093789.2;
 
+/** V1.5 Paula.Rate: `(int)(7093789.2 / (float)period * 2.0)` — truncated. */
 function oct3RateForPeriod(period: number): number {
-  return Math.round((PAL_CLOCK / period) * 2);
+  return Math.trunc((PAL_CLOCK / Math.fround(period)) * 2);
 }
 
 function buildNotes(): string[] {
@@ -55,8 +56,8 @@ export function noteRateHz(note: string): number {
   const entry = PAL_PERIOD_OCT3.find((e) => e.name === head);
   if (!entry || !Number.isFinite(oct)) return oct3RateForPeriod(856);  // fallback: C-3
   const base = oct3RateForPeriod(entry.period);
-  // Octave 1 = base / 4, octave 2 = base / 2, octave 3 = base.
-  if (oct === 1) return Math.round(base / 4);
-  if (oct === 2) return Math.round(base / 2);
+  // Octave 1 = base / 4, octave 2 = base / 2, octave 3 = base (integer division, as V1.5).
+  if (oct === 1) return Math.trunc(base / 4);
+  if (oct === 2) return Math.trunc(base / 2);
   return base;
 }

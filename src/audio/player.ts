@@ -53,7 +53,9 @@ export class Player {
 
   isPlaying(): boolean { return this.playing; }
 
-  play(sample: Int16Array, sampleRate: number): void {
+  /** Play `sample` at `sampleRate`; with `loop`, repeat [start, end) (in samples)
+   *  until `stop()` — a held note on a loop-generator instrument (V1.5 NoteOn). */
+  play(sample: Int16Array, sampleRate: number, loop?: { start: number; end: number }): void {
     const ctx = this.ensure();
     this.stop();
     const buf = ctx.createBuffer(1, sample.length, sampleRate);
@@ -62,6 +64,11 @@ export class Player {
     buf.copyToChannel(ch, 0);
     const src = ctx.createBufferSource();
     src.buffer = buf;
+    if (loop && loop.end > loop.start) {
+      src.loop = true;
+      src.loopStart = loop.start / sampleRate;
+      src.loopEnd = loop.end / sampleRate;
+    }
     src.connect(this.gain!);
     src.onended = () => {
       if (this.currentSrc === src) {
