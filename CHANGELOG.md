@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] — 2026-11-30
+
 ### Added
 - **Keyboard playback like AmigaKlang's:** Z…M and Q…P play the instrument at a
   note (the lower row from C of the new top-bar **OCT** 1–3, the upper row one
