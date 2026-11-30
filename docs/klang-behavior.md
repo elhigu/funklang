@@ -362,3 +362,16 @@ Enforced by [tests/ui/note-keys.test.ts](../tests/ui/note-keys.test.ts),
 [tests/ui/note-keyboard.test.ts](../tests/ui/note-keyboard.test.ts),
 [tests/ui/note-table.test.ts](../tests/ui/note-table.test.ts) and
 [tests-e2e/keyboard-notes.spec.ts](../tests-e2e/keyboard-notes.spec.ts).
+
+## Bytebeat formula plays as you type (2026-11-30)
+
+*"When formula is changed to anything that compiles it should be played back immediately without leaving the field."*
+
+- Every edit of the formula box that parses (trimmed, capped at 120 as V1.5 `SetBytebeatFormula`) is applied as a
+  param edit and auditioned at once; the box keeps the focus and what was typed is left alone.
+- An edit that doesn't parse shows its error under the box and leaves the last good formula playing.
+- Enter / leaving the box still applies it as it is, like V1.5 (a broken formula then silences the slot);
+  Esc puts back the formula from before the typing. The instrument's red marker follows the live formula.
+
+Enforced by [tests/ui/v15-op-widgets.test.ts](../tests/ui/v15-op-widgets.test.ts) and
+[tests-e2e/bytebeat-live.spec.ts](../tests-e2e/bytebeat-live.spec.ts).

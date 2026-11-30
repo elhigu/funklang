@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The bytebeat **formula** plays as you type: every edit that parses is applied
+  and auditioned without leaving the box (one that doesn't shows its error and
+  the last good formula keeps playing). Enter / leaving still applies the box as
+  it is, like V1.5; Esc puts back the formula from before the typing.
+
 ## [1.5.1] — 2026-11-30
 
 ### Added

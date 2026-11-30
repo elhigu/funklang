@@ -64,6 +64,61 @@ describe('bytebeat formula editor', () => {
   });
 });
 
+describe('bytebeat formula editor · live while typing', () => {
+  const type = (text: string): void => {
+    input().focus();
+    input().value = text;
+    input().dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  it('a formula that compiles is applied as you type, without leaving the field', () => {
+    const { p, m } = one(bb('t'));
+    const kinds: string[] = [];
+    m.events.on((e) => kinds.push(e.kind));
+    type('t*3 ');
+    expect(p.instruments[0]!.slots[0]!.formula).toBe('t*3');
+    expect(kinds).toEqual(['param']); // a param edit: re-renders + plays, the row (and the focus) stays
+    expect(document.activeElement).toBe(input());
+    expect(input().value).toBe('t*3 '); // what you typed is left alone
+    expect(error()).toBe('');
+  });
+
+  it('a formula that does not compile keeps the last one playing and shows the error', () => {
+    const { p } = one(bb('t'));
+    type('t*3');
+    type('t*3&');
+    expect(p.instruments[0]!.slots[0]!.formula).toBe('t*3');
+    expect(error()).toBe('Error: formula incomplete at 5');
+    expect(input().classList.contains('bytebeat-bad')).toBe(true);
+    type('t*3&t>>4');
+    expect(p.instruments[0]!.slots[0]!.formula).toBe('t*3&t>>4');
+    expect(error()).toBe('');
+    expect(input().classList.contains('bytebeat-bad')).toBe(false);
+  });
+
+  it('the examples list follows a typed example', () => {
+    one(bb('t'));
+    type('t*(42&t>>10)');
+    expect(examples().selectedIndex).toBe(2);
+    type('t*(42&t>>1)');
+    expect(examples().selectedIndex).toBe(0);
+  });
+
+  it('Escape puts back the formula from before the typing', () => {
+    const { p } = one(bb('t>>2'));
+    type('t*3');
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(p.instruments[0]!.slots[0]!.formula).toBe('t>>2');
+  });
+
+  it('leaving the field still applies a broken formula (V1.5: the slot goes silent)', () => {
+    const { p } = one(bb('t'));
+    type('t*');
+    input().dispatchEvent(new Event('blur'));
+    expect(p.instruments[0]!.slots[0]!.formula).toBe('t*');
+  });
+});
+
 describe('bytebeat formula editor · mouse wheel', () => {
   const wheel = (dy: number): boolean =>
     examples().dispatchEvent(new WheelEvent('wheel', { deltaY: dy, bubbles: true, cancelable: true }));

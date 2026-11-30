@@ -822,6 +822,11 @@ export function bootApp(root: HTMLElement): void {
     if (e.kind === 'meta') {
       repaint();
     }
+    // A bytebeat formula is applied live while typing (a param edit, so the
+    // row keeps the focus); it decides the instrument's validity, so repaint.
+    if (e.kind === 'param' && e.coalesceKey?.field === 'formula') {
+      repaint();
+    }
     // An import slot renamed in SAMPLES: the imported ops' slot dropdowns show
     // the names, so rebuild them (other live import edits only re-render audio).
     if (e.kind === 'meta' && e.instrIdx < 0 && e.coalesceKey?.field === 'import.name') {
