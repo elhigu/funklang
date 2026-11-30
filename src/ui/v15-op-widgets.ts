@@ -1,7 +1,8 @@
 // Slot-row widgets for AmigaKlang V1.5's two new ops.
 //
 // - Bytebeat (26): the formula box (V1.5 TextBoxBytebeatFormula: Enter or leaving
-//   the box applies it, trimmed and capped at 120 characters — SetBytebeatFormula),
+//   the box applies it, trimmed and capped at 120 characters — SetBytebeatFormula;
+//   funklang also applies, and so plays, every edit that compiles while typing),
 //   the examples list (ComboBoxBytebeatExamples, Bytebeat.Examples) and the error
 //   line (labelBytebeatError, "Error: …").
 // - Sample Mixer (25): its pattern, read-only — funklang has no pattern editor —
@@ -17,7 +18,7 @@ import { attachWheelStep } from './wheel';
 const hex2 = (n: number): string => n.toString(16).toUpperCase().padStart(2, '0');
 
 // V1.5 Help.cs tooltips.
-const FORMULA_TIP = 'Formula over t (sample number 0, 1, 2 ...). Press Enter to apply.\n'
+const FORMULA_TIP = 'Formula over t (sample number 0, 1, 2 ...). Plays as you type once it compiles.\n'
   + 'Numbers: 0-65535 or hex 0x..; operators like in C: * / % + - << >> < <= > >= == != & ^ | && || ?: and unary - ~ !, parentheses.\n'
   + '16 bit without sign: overflow wraps, x/0 = 0, shifts by 16 or more give 0. The low byte of the result is the sample (8 bit, centered).';
 const EXAMPLES_TIP = 'Classic bytebeat formulas to start from.';
@@ -73,23 +74,51 @@ export function renderBytebeatEditor(model: PatchModel, instrIdx: number, slotId
   error.title = ERROR_TIP;
   error.textContent = err === null ? '' : `Error: ${err}`;
 
-  // V1.5 SetBytebeatFormula: trim, cap at 120, store; only an actual change is an edit.
+  // V1.5 SetBytebeatFormula: trim, cap at 120.
+  const clean = (text: string): string => {
+    const f = text.trim();
+    return f.length > BYTEBEAT_MAX_LENGTH ? f.substring(0, BYTEBEAT_MAX_LENGTH) : f;
+  };
+  const showError = (f: string): void => {
+    const e = bytebeatError(f);
+    input.classList.toggle('bytebeat-bad', e !== null);
+    error.textContent = e === null ? '' : `Error: ${e}`;
+    examples.selectedIndex = BYTEBEAT_EXAMPLES.indexOf(compactFormula(f)) + 1;
+  };
+  // Only an actual change is an edit: a param edit re-renders and plays the
+  // instrument without rebuilding the row, so the field keeps the focus.
+  const store = (f: string): void => {
+    if (f !== (slot.formula ?? '')) model.setSlotParam(instrIdx, slotIdx, 'formula', f);
+  };
+  // The formula the row was built with: committing a different one rebuilds the
+  // row, since the formula decides the slot's validity (red row).
+  let built = slot.formula ?? '';
   const apply = (text: string): void => {
-    let f = text.trim();
-    if (f.length > BYTEBEAT_MAX_LENGTH) f = f.substring(0, BYTEBEAT_MAX_LENGTH);
+    const f = clean(text);
     input.value = f;
-    if (f === (slot.formula ?? '')) return;
-    model.setSlotParam(instrIdx, slotIdx, 'formula', f);
-    // The formula decides the slot's validity (red row) and its error line.
+    store(f);
+    if (f === built) return;
+    built = f;
     model.events.emit({ instrIdx, kind: 'structure' });
   };
+  // Live: every edit that compiles is applied (and so heard) while typing; one
+  // that doesn't shows its error and leaves the last good formula playing.
+  let beforeTyping = slot.formula ?? '';
+  input.addEventListener('focus', () => { beforeTyping = slot.formula ?? ''; });
+  input.addEventListener('input', () => {
+    const f = clean(input.value);
+    showError(f);
+    if (bytebeatError(f) === null) store(f);
+  });
   let reverting = false;
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); apply(input.value); }
     else if (e.key === 'Escape') {
       e.preventDefault();
       reverting = true;
-      input.value = slot.formula ?? '';
+      input.value = beforeTyping;
+      store(beforeTyping);
+      showError(beforeTyping);
       input.blur();
       reverting = false;
     }
